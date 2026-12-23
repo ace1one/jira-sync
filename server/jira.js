@@ -1,20 +1,11 @@
-import dotenv from 'dotenv';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { getCredentials, isConfigured, credsFingerprint } from './requestCreds.js';
-
-// Load .env from the PROJECT ROOT (one level up from server/), regardless of
-// the process working directory.
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 // ---------------------------------------------------------------------------
 // Jira Cloud REST client + normalizers.
-// Credentials come from the REQUEST (X-Jira-* headers sent by the browser's
-// settings drawer, stored in localStorage) — see requestCreds.js. As a
-// fallback for local dev / scripts, the JIRA_BASE_URL / JIRA_EMAIL /
-// JIRA_API_TOKEN environment variables (.env) are used when no headers are
-// present. The server never stores the credentials on disk.
+// Credentials come ONLY from the request (X-Jira-* headers sent by the
+// browser's settings drawer, stored in localStorage) — see requestCreds.js.
+// The server never reads them from the environment and never stores them on
+// disk. No headers → "not configured" → the app shows the connect drawer.
 // ---------------------------------------------------------------------------
 
 export { isConfigured };

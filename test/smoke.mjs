@@ -1,5 +1,14 @@
 // Runtime smoke test: mounts the real React app in jsdom against the live
 // backend and asserts that the Jira UI renders without crashing.
+//
+// The app gets its Jira credentials ONLY from the browser (settings drawer →
+// localStorage → X-Jira-* headers); the server has no env fallback. To
+// simulate a browser that has ALREADY saved credentials, this test reads the
+// project-root .env (TEST-ONLY — the app itself never reads it), seeds it
+// into jsdom's localStorage, and sends it as headers when warming caches.
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,6 +17,28 @@ import { MemoryRouter } from 'react-router-dom';
 
 const BASE = 'http://localhost:4000';
 const realFetch = globalThis.fetch;
+
+// --- Test credentials (from .env — see the note above) ---
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
+const TEST_CREDS = {
+  baseUrl: (process.env.JIRA_BASE_URL || '').replace(/\/+$/, ''),
+  email: process.env.JIRA_EMAIL || '',
+  token: process.env.JIRA_API_TOKEN || '',
+};
+if (!TEST_CREDS.baseUrl || !TEST_CREDS.email || !TEST_CREDS.token) {
+  console.error(
+    '💥 Smoke test needs Jira credentials in the project-root .env ' +
+      '(JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN — see .env.example). ' +
+      'The app itself does NOT read .env; this is only to simulate a connected browser.'
+  );
+  process.exit(1);
+}
+const TEST_HEADERS = {
+  'X-Jira-Base-Url': TEST_CREDS.baseUrl,
+  'X-Jira-Email': TEST_CREDS.email,
+  'X-Jira-Api-Token': TEST_CREDS.token,
+};
 
 // Proxy relative /api URLs to the running backend.
 globalThis.fetch = async (url, opts) => {
@@ -22,6 +53,15 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
+// The client reads/writes localStorage for the saved Jira credentials.
+globalThis.localStorage = dom.window.localStorage;
+// Seed the credentials so the mounted app behaves like a browser where the
+// user already completed the "Connect Jira" drawer (headers on every call).
+const { LS_KEY } = await import('../client/src/credentials.js');
+dom.window.localStorage.setItem(
+  LS_KEY,
+  JSON.stringify({ baseUrl: TEST_CREDS.baseUrl, email: TEST_CREDS.email, token: TEST_CREDS.token })
+);
 Object.defineProperty(globalThis, 'navigator', {
   value: dom.window.navigator,
   configurable: true,
@@ -45,6 +85,7 @@ function check(name, cond) {
 
 // Warm the server-side caches first so route renders are fast and
 // deterministic (a cold cache can take ~30-60s to rebuild on big Jira sites).
+// Headers carry the test credentials — the server has no other source.
 console.log('Warming server caches…');
 for (const path of [
   '/api/jira/status',
@@ -55,7 +96,7 @@ for (const path of [
   '/api/jira/team-worklogs?days=30&me=1',
 ]) {
   try {
-    await realFetch(BASE + path);
+    await realFetch(BASE + path, { headers: TEST_HEADERS });
     console.log('  warmed', path);
   } catch {
     console.log('  (could not warm', path + ')');

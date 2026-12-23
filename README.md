@@ -59,7 +59,7 @@ Browser ──(X-Jira-* headers)──►  Express backend  ──►  Jira REST
 - On the **first visit** a settings drawer slides in from the right: enter your Jira site URL, email, and API token — they're saved to **localStorage** and sent to the backend as headers on every request.
 - The backend authenticates to Jira with **Basic auth** (email + API token) and caches responses per account; it never writes your token to disk.
 - Reopen the drawer any time via the **connection pill** at the top of the sidebar (or "Open Jira settings").
-- For local dev/scripts only, a git-ignored `.env` (`JIRA_BASE_URL` / `JIRA_EMAIL` / `JIRA_API_TOKEN`) works as a **fallback** when no browser credentials are present.
+- The server has **no env fallback**: no headers → "not configured" → the drawer. A git-ignored `.env` exists only for the smoke test (it simulates a browser that already saved credentials — the app never reads it).
 - Responses are cached for ~60s to respect Jira rate limits; use **↻ Refresh** to force a reload.
 
 ## 🔑 Setup
@@ -88,7 +88,7 @@ npm start
 ```
 Open **http://localhost:4000**.
 
-On first open, the **Connect Jira** drawer appears on the right: enter your site URL, Atlassian email, and the API token from step 1, then **Test & save**. That's it — no `.env` needed. (Optional: `cp .env.example .env` and fill it in for a server-side fallback used by scripts/tests.)
+On first open, the **Connect Jira** drawer appears on the right: enter your site URL, Atlassian email, and the API token from step 1, then **Test & save**. That's it — the drawer is the only way to connect, locally and in production. (For `npm test` only, `cp .env.example .env` and fill it in — the smoke test reads it to simulate a connected browser.)
 
 ## 🚀 Deploy (free — Render)
 
@@ -118,7 +118,7 @@ npm test
 ```
 jira-report/
 ├── package.json          # root scripts + npm workspaces
-├── .env.example          # OPTIONAL server-side fallback (credentials are normally entered in the app)
+├── .env.example          # TEST-ONLY credential source for `npm test` (the app never reads .env)
 ├── server/
 │   ├── index.js          # Express routes (local + /api/jira/*)
 │   ├── jira.js           # Jira REST client, normalizers, aggregation
@@ -142,9 +142,9 @@ jira-report/
 
 > Every `/api/jira/*` and `/api/team/*` call may carry the visitor's credentials as
 > `X-Jira-Base-Url` / `X-Jira-Email` / `X-Jira-Api-Token` headers (the client does
-> this automatically from localStorage). Without headers the server falls back to
-> `.env`, and without either it reports `configured: false` (the app shows the
-> connect drawer).
+> this automatically from localStorage). Without headers the server reports
+> `configured: false` (the app shows the connect drawer) — there is no env
+> fallback. The smoke test reads `.env` only to simulate a connected browser.
 
 ### Jira (read-only)
 | Method | Endpoint                    | Description                                  |
@@ -190,7 +190,7 @@ The original local CRUD API (`/api/teammates`, `/api/boards`, `/api/tasks`, `/ap
 
 - The API token you enter lives **only in your browser's localStorage** and is sent to this app's own server (over HTTPS) as a header on each request; the server proxies Jira but **never stores the token on disk** and never logs it.
 - Caveat of localStorage: anyone with access to your browser profile / an XSS on the page could read it — treat the token like a password. ("Remove saved credentials" in the drawer wipes it; revoking at Atlassian kills it everywhere.)
-- Optional `.env` fallback (local dev/scripts) is git-ignored. Never commit it.
+- The server reads no credentials from the environment. A git-ignored `.env` exists only for the smoke test — never commit it.
 - You can revoke the token anytime at the Atlassian security page and create a new one.
 - The token inherits **your** Jira permissions — the app can only see what you can see.
 

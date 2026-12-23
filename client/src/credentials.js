@@ -9,6 +9,9 @@
 
 const LS_KEY = 'jiraBoardTracker.credentials.v1';
 
+// Exported so the smoke test can pre-seed the same storage key.
+export { LS_KEY };
+
 // Module-level mirror so we read localStorage once and can write instantly.
 let cachedCreds; // undefined = not loaded yet, null = none saved
 

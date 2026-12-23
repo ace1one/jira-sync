@@ -2,22 +2,22 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 
 // ---------------------------------------------------------------------------
-// Per-request Jira credentials.
+// Per-request Jira credentials — the ONLY source of credentials.
 //
-// The browser stores them in localStorage (settings drawer, first run) and
-// sends them as headers on EVERY /api request:
+// The browser collects them in the first-run settings drawer, stores them in
+// localStorage, and sends them as headers on EVERY /api request:
 //
 //   X-Jira-Base-Url   e.g. https://your-company.atlassian.net
 //   X-Jira-Email      your Atlassian account email
 //   X-Jira-Api-Token  API token from id.atlassian.com
 //
-// The server never writes them to disk — they live only for the duration of
-// the request. AsyncLocalStorage carries them through all the async Jira
-// calls made while handling it.
+// The server never writes them to disk and NEVER reads them from the
+// environment: no headers means "not configured" and the app shows the
+// connect drawer. (The smoke test in test/smoke.mjs reads .env only to
+// simulate a browser that has already saved credentials.)
 //
-// If the headers are missing, we fall back to the environment variables
-// (JIRA_BASE_URL / JIRA_EMAIL / JIRA_API_TOKEN from .env) so local dev,
-// scripts, and the smoke test keep working without a browser.
+// AsyncLocalStorage carries the credentials through all the async Jira calls
+// made while handling a request.
 // ---------------------------------------------------------------------------
 
 const store = new AsyncLocalStorage();
@@ -36,16 +36,9 @@ export function credsMiddleware(req, _res, next) {
   store.run({ creds }, next);
 }
 
-function envCreds() {
-  const baseUrl = (process.env.JIRA_BASE_URL || '').replace(/\/+$/, '');
-  const email = process.env.JIRA_EMAIL || '';
-  const token = process.env.JIRA_API_TOKEN || '';
-  return baseUrl && email && token ? { baseUrl, email, token, source: 'env' } : null;
-}
-
-/** Credentials for the current request: browser headers win, then .env fallback. */
+/** Credentials for the current request, or null when the browser sent none. */
 export function getCredentials() {
-  return store.getStore()?.creds || envCreds();
+  return store.getStore()?.creds || null;
 }
 
 export function isConfigured() {
