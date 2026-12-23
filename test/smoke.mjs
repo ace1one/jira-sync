@@ -153,17 +153,17 @@ async function renderRoute(route, waitMs = 900) {
 
 try {
   // The app should mount and show the sidebar + route view without crashing.
-  // Home chains several fetches (status → stats / my report / insights /
+  // Dashboard chains several fetches (status → stats / my report / insights /
   // activity), so give it a longer settle window.
   const home = await renderRoute('/', 3500);
   check('App mounts on /', home.length > 0);
   // Note: "&" is HTML-escaped to "&amp;" in innerHTML.
-  check('Sidebar nav present', home.includes('Home') && home.includes('Browse'));
+  check('Sidebar nav present', home.includes('Dashboard') && home.includes('Browse'));
   check('Brand present', home.includes('Jira Board'));
   check('Standup card present', home.includes('Since your last visit'));
 
-  // The new simple Home overview.
-  check('Shows Home header', home.includes('Home'));
+  // The new simple Dashboard overview.
+  check('Shows Dashboard header', home.includes('Dashboard'));
   check('Shows Jira connection banner', home.includes('Connected to Jira'));
   check('Shows "My work" section', home.includes('My work'));
   check('Shows teammate list section', home.includes('What each teammate is doing'));

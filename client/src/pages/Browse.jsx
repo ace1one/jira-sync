@@ -141,10 +141,10 @@ export default function Browse() {
           <h2>No boards with your team's work</h2>
           <p>
             None of your teammates' open issues live on a board right now — they may be in
-            projects outside boards. Their work still counts on the Home page and Team page.
+            projects outside boards. Their work still counts on the Dashboard page and Team page.
           </p>
           <Link className="btn btn-primary" to="/">
-            <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to Home
+            <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to Dashboard
           </Link>
         </div>
       </div>

@@ -218,7 +218,7 @@ app.get('/api/jira/activity', async (req, res) => {
   }
 });
 
-// Home-page insights for the team (+ the logged-in user): recently completed
+// Dashboard insights for the team (+ the logged-in user): recently completed
 // work (declined excluded), plus overdue and due-soon open issues.
 app.get('/api/jira/team-insights', async (req, res) => {
   try {

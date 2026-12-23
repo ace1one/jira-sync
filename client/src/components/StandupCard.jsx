@@ -3,7 +3,7 @@ import { jiraApi } from '../jiraApi.js';
 import Avatar from './Avatar.jsx';
 import { colorFor, formatDateTime } from '../utils.js';
 
-// "Since your last visit" — the standup card on Home.
+// "Since your last visit" — the standup card on Dashboard.
 //
 // The timestamp of the last visit lives in THIS browser's localStorage. Every
 // load asks the server what changed for the team since then (created /

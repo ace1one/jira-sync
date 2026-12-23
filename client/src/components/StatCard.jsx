@@ -1,7 +1,7 @@
 import React from 'react';
 
 /**
- * Stat card — shared by every page (Home, Team, …).
+ * Stat card — shared by every page (Dashboard, Team, …).
  * Flat, quiet design: no colored left bar, no hover lift. Label on top,
  * big number, optional sub-line; soft-indigo icon chip.
  *

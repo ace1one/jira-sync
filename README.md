@@ -10,15 +10,15 @@ Built with **React (Vite)** + **Node.js (Express)**. The Express backend proxies
 
 > **Team-first by design.** Everything is scoped to the teammates **you** add on the **Team** page — no company-wide noise. Stats are assignee-based (all projects), so the numbers on cards always match the personal reports. **You are always included** (your row is badged "you").
 
-- **🏠 Home** — one scrollable page with everything: your open work, **"what each teammate is doing"**, **overdue & due-soon** items, **recently finished** work, and the **recent activity** log. Best for a daily glance.
-- **⏱️ Standup card (top of Home)** — **"since your last visit"**: what changed per teammate since the timestamp you last marked as read (kept in your browser's localStorage) — **new**, **finished**, **in-progress (touched)** and **other activity**, with clickable issue links. One JQL call, cached 60 s.
+- **🏠 Dashboard** — one scrollable page with everything: your open work, **"what each teammate is doing"**, **overdue & due-soon** items, **recently finished** work, and the **recent activity** log. Best for a daily glance.
+- **⏱️ Standup card (top of Dashboard)** — **"since your last visit"**: what changed per teammate since the timestamp you last marked as read (kept in your browser's localStorage) — **new**, **finished**, **in-progress (touched)** and **other activity**, with clickable issue links. One JQL call, cached 60 s.
 - **🙋 My Work** — your OWN Jira report as its own page (sidebar → *My Work*): your stats, charts, every issue and CSV export — no need to add yourself to the team.
 - **👥 Team** — **you + your team's** totals, charts, per-person report cards (grid or table view — click for the **wide personal report modal**), and CSV exports. The **👥 member multi-select** narrows the whole page (cards, charts, totals, CSV) to the teammates you tick. The teammate setup panel lives here too: add teammates by searching your Jira directory (saved **in your browser's localStorage** — your team, your device; the server keeps no team).
 - **🕒 Work Log** — a separate page for the team's Jira time entries, built to be read at a glance. **Calendar is the default view**: a month heat grid of hours per day with a big month total, plus an **"Hours by group (project)"** breakdown showing where the time went. Two filters — **members** (the shared 👥 multi-select, default: everyone) and **group** (one project or all, e.g. XP · XPI · BTE). Also: **List** (who logged what on which ticket, with comments, plus a group column) and **Summary** (totals per teammate + per group). Date-range filters for List/Summary (default: last 30 days; the calendar navigates month by month).
 - **🔍 Browse** — board browser (column by column, with avatars) + a full **Tasks & Bugs** search with type/status/priority filters. Limited to your team's boards, "My team only" on by default. Read-only — click any issue to open it in Jira.
 - **📊 Charts** — dependency-free SVG **donut** (bugs by status) and **bar charts** (open workload per teammate; bugs per teammate split by To Do / In Progress / Done). Also inside each personal report.
 - **📅 Date filters + calendar picker** — *All time / 7d / 30d / 90d* presets **plus a 📅 calendar popup** (click a start day, then an end day) on Team, My Work, inside every personal report and on the Work Log — **one calendar design in every filter**. Ranges are applied server-side via JQL (`updated` inside the range), so they're exact and fast.
-- **👥 Member filter (multi-select)** — a shared *"who am I looking at"* dropdown on **Home, Team and Work Log**: tick/untick teammates to narrow every panel, card, chart, total and CSV export to just them. Default: **all members**; the trigger shows "All members" or "N of M", and the choice is **shared across those pages** for the session — pick people once, every relevant page follows.
+- **👥 Member filter (multi-select)** — a shared *"who am I looking at"* dropdown on **Dashboard, Team and Work Log**: tick/untick teammates to narrow every panel, card, chart, total and CSV export to just them. Default: **all members**; the trigger shows "All members" or "N of M", and the choice is **shared across those pages** for the session — pick people once, every relevant page follows.
 - **Live connection status** — a banner shows who you're connected as, with a one-click refresh.
 - **Auto status mapping** — Jira's custom workflows are bucketed into To Do / In Progress / Done using each status's *status category*, so it works regardless of how your Jira is configured. **`Declined` / `Rejected` / `Cancelled` / `Won't Fix` statuses get their own `Declined` bucket** — many Jira workflows place these in the "done" category, but they are *not* completed work, so they're never counted as **Done** (or as open work). They appear as a separate **Declined** count/column/chip. Other custom statuses (e.g. *Ready for Test*) are shown by name in bug breakdowns.
 
@@ -28,17 +28,17 @@ Dark, **minimal** UI — **Font Awesome icons everywhere** (no emoji), one solid
 
 ## 🧭 Menu guide — what each page is for
 
-The sidebar has **five pages in two small groups**. Start with Home:
+The sidebar has **five pages in two small groups**. Start with Dashboard:
 
 | Group | Page | Question it answers | What it's for |
 | ----- | ---- | ------------------- | ------------- |
-| **Start here** | 🏠 **Home** | *"What's going on?"* | Your daily glance — **everything in one scroll**: your open work, what each teammate is doing, overdue & due-soon items, recently finished work, and recent activity. |
+| **Start here** | 🏠 **Dashboard** | *"What's going on?"* | Your daily glance — **everything in one scroll**: your open work, what each teammate is doing, overdue & due-soon items, recently finished work, and recent activity. |
 | | 🙋 **My Work** | *"What about MY tasks?"* | Your **full personal report** — your tasks & bugs, charts, and CSV export. |
 | **Team & Jira** | 👥 **Team** | *"What is the team doing?"* | Team stats and charts, per-teammate report cards (grid or table view), and **CSV exports**. The teammate setup panel lives here too. |
 | | 🕒 **Work Log** | *"Where did the time go?"* | The team's **time entries on Jira tickets**. **Calendar** (default): hours per day for the month + an **hours-by-group (project)** breakdown. Filter by **selected members** (👥 multi-select) and by **group (project)**. Also **List** (every entry, with comments) and **Summary** (totals per teammate and per group). |
 | | 🔍 **Browse** | *"Show me the real Jira data."* | Browse boards column by column, or search all tasks & bugs with filters (read-only). |
 
-**The common confusion, answered:** *Home* shows compact summaries of everything; *Team* is the page with the detailed numbers and exports. *My Work* is always about **you**; *Home*'s "My work" panel is the same data in a short form.
+**The common confusion, answered:** *Dashboard* shows compact summaries of everything; *Team* is the page with the detailed numbers and exports. *My Work* is always about **you**; *Dashboard*'s "My work" panel is the same data in a short form.
 
 ## ⚡ Built for large Jira sites
 
@@ -132,10 +132,9 @@ jira-report/
 │   │   ├── jiraApi.js    # Jira endpoint client
 │   │   ├── teamApi.js    # Team endpoint client
 │   │   ├── credentials.js # localStorage credential store + X-Jira-* header injection
-│   │   ├── credentials.js # localStorage credential store + X-Jira-* header injection
 │   │   ├── teamStore.js  # localStorage team store + X-Team-Members header
 │   │   ├── components/   # Layout, ConnectBanner, SettingsDrawer, AddMemberModal, UserReportModal, …
-│   │   └── pages/        # Home, MyReport, MyTeam (Team), Browse
+│   │   └── pages/        # Dashboard, MyReport, MyTeam (Team), Browse
 │   └── vite.config.js    # dev proxy → :4000
 └── test/smoke.mjs        # jsdom runtime smoke test
 ```
@@ -156,11 +155,11 @@ jira-report/
 | GET    | `/api/jira/me`              | Current Jira user                            |
 | GET    | `/api/jira/boards`          | All accessible boards (fast, no issues)      |
 | GET    | `/api/jira/boards/:id/issues?scope=` | Open (default) or all issues on a board |
-| GET    | `/api/jira/summary?scope=`  | **Compact Home payload**: boards+counts, per-teammate, totals (`scope=open`\|`all`) |
+| GET    | `/api/jira/summary?scope=`  | **Compact dashboard payload**: boards+counts, per-teammate, totals (`scope=open`\|`all`) |
 | GET    | `/api/jira/stats`           | Per-teammate + overall counts                |
 | GET    | `/api/jira/search?q=`       | Search issues by text                        |
 | GET    | `/api/jira/my-report?scope=` | **My Work**: the logged-in user's own stats + issues (one call) |
-| GET    | `/api/jira/team-insights`  | **Home insights**: recently completed, overdue & due-soon issues for you + team |
+| GET    | `/api/jira/team-insights`  | **Dashboard insights**: recently completed, overdue & due-soon issues for you + team |
 | GET    | `/api/jira/team-worklogs`  | **Team work log**: time entries on team tickets (author, ticket, spent, comment, **project key/name**; `days`/`from`/`to`, `me=1`, `limit`) |
 | GET    | `/api/jira/standup?since=` | **Standup**: changes since an ISO timestamp — `created`/`finished`/`active`/`other` buckets + per-teammate counts (needs the team header; defaults to 24 h) |
 | GET    | `/api/jira/user/issues?accountId=&scope=` | All issues assigned to a user (per-user report) |
@@ -173,7 +172,7 @@ jira-report/
 > (custom wins over `days`; malformed dates return `400`).
 >
 > **`me=1` on `/api/team/stats` and `/api/team/boards`:** also include the logged-in
-> Jira user (the account entered in the app's connection drawer) — Home and Team
+> Jira user (the account entered in the app's connection drawer) — Dashboard and Team
 > use this so they always count you too.
 
 ### Team

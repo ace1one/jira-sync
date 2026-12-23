@@ -37,7 +37,7 @@ export const jiraApi = {
   // The logged-in user's own report (stats + issues in one call).
   myReport: (scope = 'open', range = {}) =>
     request(`/my-report?scope=${scope}&${rangeQuery(range)}`),
-  // Home-page team insights: recently completed, overdue, due-soon.
+  // Dashboard team insights: recently completed, overdue, due-soon.
   teamInsights: (params = {}) => {
     const q = new URLSearchParams(params).toString();
     return request(`/team-insights${q ? `?${q}` : ''}`, {}, teamHeader());

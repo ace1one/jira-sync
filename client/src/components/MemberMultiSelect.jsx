@@ -6,7 +6,7 @@ import { colorFor } from '../utils.js';
  * Member multi-select dropdown — pick WHICH teammates' data to show.
  *
  * The selection lives in a shared context (App.jsx), so the same choice
- * applies on every relevant page (Home, Team, Work Log). Default: all
+ * applies on every relevant page (Dashboard, Team, Work Log). Default: all
  * members. The trigger shows "All members" or "N of M"; the menu lists
  * every member with a checkbox, plus an "All members" row to reset.
  *
@@ -47,7 +47,7 @@ export default function MemberMultiSelect({ members = [], title, minWidth }) {
     <div
       className="dropdown msel"
       ref={ref}
-      title={title || 'Choose which teammates to show — the choice applies on Home, Team and Work Log'}
+      title={title || 'Choose which teammates to show — the choice applies on Dashboard, Team and Work Log'}
       style={minWidth ? { minWidth } : undefined}
     >
       <button
@@ -98,7 +98,7 @@ export default function MemberMultiSelect({ members = [], title, minWidth }) {
               </button>
             );
           })}
-          <div className="msel-foot">Applies to Home · Team · Work Log</div>
+          <div className="msel-foot">Applies to Dashboard · Team · Work Log</div>
         </div>
       )}
     </div>

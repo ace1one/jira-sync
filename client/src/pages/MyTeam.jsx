@@ -186,10 +186,10 @@ export default function MyTeam() {
           <h1><i className="fa-solid fa-users" aria-hidden="true" /> Team</h1>
           <p className="page-sub">
             {team.length === 0
-              ? 'Add your teammates to see their work. The Home page follows this list.'
+              ? 'Add your teammates to see their work. The Dashboard page follows this list.'
               : `Your ${team.length} teammate${team.length === 1 ? '' : 's'} · live counts straight from Jira (all projects)${
                   isDefaultRange(range) ? '' : ` · ${rangeLabel(range)}`
-                }. Add or remove people here — Home and the reports follow this list.`}
+                }. Add or remove people here — Dashboard and the reports follow this list.`}
           </p>
         </div>
         <div className="header-controls">

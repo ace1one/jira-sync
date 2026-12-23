@@ -2,7 +2,7 @@ import React, { createContext, useContext, useCallback, useEffect, useState } fr
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
-import Home from './pages/Home.jsx';
+import Dashboard from './pages/Dashboard.jsx';
 import MyReport from './pages/MyReport.jsx';
 import MyTeam from './pages/MyTeam.jsx';
 import Browse from './pages/Browse.jsx';
@@ -33,7 +33,7 @@ export default function App() {
   // First run (nothing in localStorage yet) opens the connection drawer
   // automatically; it can be reopened any time via the sidebar pill.
   const [settingsOpen, setSettingsOpen] = useState(() => !hasCredentials());
-  // Shared "which teammates am I looking at" filter (Home / Team / Work Log).
+  // Shared "which teammates am I looking at" filter (Dashboard / Team / Work Log).
   // Default: ALL members. The selection is shared across pages for the
   // session, so picking people once filters every relevant page.
   const [memberFilter, setMemberFilter] = useState({ mode: 'all', ids: [] });
@@ -121,7 +121,7 @@ export default function App() {
         <MemberFilterContext.Provider value={memberFilterValue}>
           <Layout>
             <Routes>
-              <Route path="/" element={<Home />} />
+              <Route path="/" element={<Dashboard />} />
               <Route path="/my-report" element={<MyReport />} />
               <Route path="/team" element={<MyTeam />} />
               <Route path="/browse" element={<Browse />} />
@@ -130,7 +130,7 @@ export default function App() {
               <Route path="/boards" element={<Navigate to="/browse" replace />} />
               <Route path="/issues" element={<Navigate to="/browse" replace />} />
               <Route path="/reports" element={<Navigate to="/team" replace />} />
-              <Route path="*" element={<Home />} />
+              <Route path="*" element={<Dashboard />} />
             </Routes>
           </Layout>
           <SettingsDrawer

@@ -677,7 +677,7 @@ export async function getTeamBoards(team, { includeMe = false } = {}) {
 }
 
 /**
- * Team "insights" for the Home page: recently completed work, plus overdue
+ * Team "insights" for the Dashboard page: recently completed work, plus overdue
  * and due-soon open issues. Scoped to the team (+ optionally the logged-in
  * user via includeMe). Declined/rejected items are excluded from
  * "recentlyCompleted" — a declined task is not completed work.

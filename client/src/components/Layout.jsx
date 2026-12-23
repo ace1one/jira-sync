@@ -6,7 +6,7 @@ import { useJira } from '../App.jsx';
 const SIDEBAR_KEY = 'jiraBoardTracker.sidebarCollapsed';
 
 // Simple 5-section menu. Each page answers one question, so there's no overlap:
-//   Home     = "what's happening?" (everything at a glance)
+//   Dashboard = "what's happening?" (everything at a glance)
 //   My Work  = "what about ME?"
 //   Team     = "who's on the team & their work" (manage + report)
 //   Work Log = "where did the time go?" (entries, summary, calendar)
@@ -17,9 +17,9 @@ const groups = [
     links: [
       {
         to: '/',
-        label: 'Home',
-        icon: 'fa-house',
-        title: 'Home: the main page — your work, your team, finished work, and what needs attention.',
+        label: 'Dashboard',
+        icon: 'fa-gauge-high',
+        title: 'Dashboard: the main page — your work, your team, finished work, and what needs attention.',
       },
       {
         to: '/my-report',

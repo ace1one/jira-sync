@@ -13,7 +13,7 @@ import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
 import { colorFor, formatDate, DEFAULT_RANGE } from '../utils.js';
 
 /**
- * Home — the single, plain-English overview for the whole circle.
+ * Dashboard — the single, plain-English overview for the whole circle.
  *
  * Everything a teammate needs at a glance, in this order:
  *   1. Key numbers
@@ -26,7 +26,7 @@ import { colorFor, formatDate, DEFAULT_RANGE } from '../utils.js';
  * Each section loads independently, so the page fills in as data arrives and
  * one slow or failing section never blocks the others.
  */
-export default function Home() {
+export default function Dashboard() {
   const { status, loading } = useJira();
   const { team } = useTeam();
   const memberFilter = useMemberFilter();
@@ -108,7 +108,7 @@ export default function Home() {
       <ConnectBanner />
       <div className="page-header">
         <div>
-          <h1><i className="fa-solid fa-house" aria-hidden="true" /> Home</h1>
+          <h1><i className="fa-solid fa-gauge-high" aria-hidden="true" /> Dashboard</h1>
           <p className="page-sub">
             Everything your circle needs at a glance — your work, your team's work, what's
             finished and what needs attention.
