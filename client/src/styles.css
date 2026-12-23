@@ -2658,6 +2658,38 @@ body {
   gap: 14px;
 }
 
+/* Search input with a built-in clear (×) button (AddMemberModal). */
+.input-wrap {
+  position: relative;
+}
+
+.input-wrap .input {
+  padding-right: 38px;
+}
+
+.input-clear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.input-clear:hover {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text);
+}
+
 .add-member-hint {
   padding: 18px 0;
 }

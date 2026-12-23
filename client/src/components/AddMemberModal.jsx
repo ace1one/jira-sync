@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Modal from './Modal.jsx';
 import Avatar from './Avatar.jsx';
 import { teamApi } from '../teamApi.js';
@@ -12,6 +12,15 @@ export default function AddMemberModal({ open, onClose }) {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState(null);
   const [addedIds, setAddedIds] = useState(new Set());
+  const inputRef = useRef(null);
+
+  // Clear the search box (and results) and keep focus in the input.
+  const clearSearch = () => {
+    setQuery('');
+    setResults([]);
+    setError(null);
+    inputRef.current?.focus();
+  };
 
   // Debounced user search.
   useEffect(() => {
@@ -51,6 +60,10 @@ export default function AddMemberModal({ open, onClose }) {
     try {
       await addMember({ accountId: u.accountId, name: u.name, email: u.email, avatarUrl: u.avatarUrl });
       setAddedIds((prev) => new Set(prev).add(u.accountId));
+      // Clear the search right away so the next teammate can be typed
+      // without backspacing through the previous name.
+      setQuery('');
+      setResults([]);
     } catch (err) {
       setError(err.message);
     }
@@ -59,13 +72,27 @@ export default function AddMemberModal({ open, onClose }) {
   return (
     <Modal open={open} title="Add team member" onClose={onClose}>
       <div className="add-member">
-        <input
-          className="input"
-          placeholder="Search by name or email…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          autoFocus
-        />
+        <div className="input-wrap">
+          <input
+            ref={inputRef}
+            className="input"
+            placeholder="Search by name or email…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+          {query && (
+            <button
+              type="button"
+              className="input-clear"
+              onClick={clearSearch}
+              aria-label="Clear search"
+              title="Clear"
+            >
+              <i className="fa-solid fa-xmark" aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
         {error && <div className="form-error">{error}</div>}
 
