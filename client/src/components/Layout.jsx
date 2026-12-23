@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useJira } from '../App.jsx';
+
+// Collapsed-sidebar preference persists per browser.
+const SIDEBAR_KEY = 'jiraBoardTracker.sidebarCollapsed';
 
 // Simple 5-section menu. Each page answers one question, so there's no overlap:
 //   Home     = "what's happening?" (everything at a glance)
@@ -55,8 +58,28 @@ export default function Layout({ children }) {
   const { status, openSettings } = useJira();
   const connected = status?.connected;
 
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebar = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
+      } catch {
+        /* private mode — the toggle still works for this session */
+      }
+      return next;
+    });
+  };
+
   return (
-    <div className="layout">
+    <div className={`layout${collapsed ? ' sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-icon"><i className="fa-solid fa-clipboard-list" aria-hidden="true" /></span>
@@ -73,7 +96,9 @@ export default function Layout({ children }) {
           title="Jira connection settings"
         >
           <span className="conn-pill-dot" />
-          {connected ? 'Jira connected' : status?.configured ? 'Not connected' : 'Jira not set up'}
+          <span className="conn-pill-label">
+            {connected ? 'Jira connected' : status?.configured ? 'Not connected' : 'Jira not set up'}
+          </span>
           <i className="fa-solid fa-gear conn-pill-gear" aria-hidden="true" />
         </button>
 
@@ -98,6 +123,16 @@ export default function Layout({ children }) {
         </nav>
 
         <div className="sidebar-footer">Powered by Jira REST API</div>
+
+        <button
+          type="button"
+          className="sidebar-toggle"
+          onClick={toggleSidebar}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <i className={`fa-solid fa-angles-${collapsed ? 'right' : 'left'}`} aria-hidden="true" />
+        </button>
       </aside>
       <main className="content">{children}</main>
     </div>

@@ -3613,3 +3613,79 @@ tr.row-me:hover td {
   font-size: 12.5px;
   padding: 6px 8px;
 }
+
+/* ---------- Sidebar collapse toggle ---------- */
+
+.sidebar {
+  transition: width 0.22s ease, padding 0.22s ease;
+}
+
+.sidebar-toggle {
+  position: absolute;
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  z-index: 5;
+  box-shadow: var(--shadow);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-toggle:hover {
+  color: var(--text);
+  border-color: rgba(129, 140, 248, 0.55);
+  background: rgba(99, 102, 241, 0.16);
+}
+
+/* Collapsed state — desktop only (on mobile the sidebar is the top bar). */
+@media (min-width: 761px) {
+  .layout.sidebar-collapsed .sidebar {
+    width: 72px;
+    padding: 22px 10px;
+  }
+
+  .layout.sidebar-collapsed .brand {
+    justify-content: center;
+    padding: 0 0 22px;
+  }
+
+  .layout.sidebar-collapsed .brand > div {
+    display: none;
+  }
+
+  .layout.sidebar-collapsed .conn-pill-btn {
+    justify-content: center;
+    padding: 8px 0;
+  }
+
+  .layout.sidebar-collapsed .conn-pill-label,
+  .layout.sidebar-collapsed .conn-pill-gear,
+  .layout.sidebar-collapsed .nav-group-title,
+  .layout.sidebar-collapsed .nav-label,
+  .layout.sidebar-collapsed .sidebar-footer {
+    display: none;
+  }
+
+  .layout.sidebar-collapsed .nav-link {
+    justify-content: center;
+    gap: 0;
+    padding: 11px 0;
+  }
+}
+
+/* The collapse control only makes sense while the sidebar is a column. */
+@media (max-width: 760px) {
+  .sidebar-toggle {
+    display: none;
+  }
+}
