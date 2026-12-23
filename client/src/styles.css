@@ -299,6 +299,26 @@ body {
   color: var(--text);
 }
 
+/* Destructive action button (used by the reusable ConfirmModal). */
+.btn-danger {
+  background: var(--danger);
+  border-color: transparent;
+  color: #2a0a0a;
+}
+
+.btn-danger:hover {
+  background: var(--danger);
+  filter: brightness(1.08);
+  border-color: transparent;
+  box-shadow: 0 8px 26px rgba(248, 113, 113, 0.35);
+}
+
+/* Body text of the reusable ConfirmModal. */
+.confirm-message {
+  margin: 0;
+  color: var(--text-muted);
+}
+
 .btn-sm {
   padding: 6px 12px;
   font-size: 13px;

@@ -7,6 +7,7 @@ import ConnectBanner from '../components/ConnectBanner.jsx';
 import SetupInstructions from '../components/SetupInstructions.jsx';
 import AddMemberModal from '../components/AddMemberModal.jsx';
 import UserReportModal from '../components/UserReportModal.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import {
   Donut,
   HBars,
@@ -131,12 +132,23 @@ export default function MyTeam() {
     (a, b) => b.tasks.total + b.bugs.total - (a.tasks.total + a.bugs.total)
   );
 
-  const handleRemove = async (m) => {
-    if (!window.confirm(`Remove ${m.name} from your team?`)) return;
+  // Remove flow: the trash buttons open the reusable ConfirmModal; the
+  // actual removal only runs after the user confirms inside it.
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
+
+  const handleRemove = (m) => setRemoveTarget(m);
+
+  const confirmRemove = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
     try {
-      await removeMember(m.accountId);
+      await removeMember(removeTarget.accountId);
+      setRemoveTarget(null);
     } catch (err) {
       alert(err.message);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -643,6 +655,20 @@ export default function MyTeam() {
 
       <AddMemberModal open={addOpen} onClose={() => setAddOpen(false)} />
       <UserReportModal user={reportUser} onClose={() => setReportUser(null)} />
+      <ConfirmModal
+        open={!!removeTarget}
+        title="Remove teammate"
+        message={
+          removeTarget
+            ? `Remove ${removeTarget.name} from your team? This only changes YOUR team list — nothing in Jira is modified, and other people's teams are unaffected.`
+            : ''
+        }
+        confirmLabel="Remove"
+        danger
+        busy={removing}
+        onConfirm={confirmRemove}
+        onClose={() => setRemoveTarget(null)}
+      />
     </div>
   );
 }
