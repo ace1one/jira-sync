@@ -96,6 +96,21 @@ npm start
 ```
 Open **http://localhost:4000**.
 
+## 🚀 Deploy (free — Render)
+
+One Node service hosts everything here: Express serves the **built React app** *and* the **Jira proxy API**, so a single free Render web service is all you need.
+
+1. Push this folder to a **GitHub repo** (private is fine — it contains teammate emails in `server/data/team.json`).
+2. On [render.com](https://render.com) → **New → Web Service** → connect the repo. The included [`render.yaml`](render.yaml) blueprint pre-fills the rest (or set manually):
+   - **Build command:** `npm install && npm run build`
+   - **Start command:** `npm start`
+3. Add the environment variables (same values as your local `.env`): `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`.
+4. Deploy → open your `https://….onrender.com` URL. Deep links (`/work-log`, `/team`, …) work — Express has the SPA fallback.
+
+**Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the disk is **ephemeral**, so teammates added *in the deployed app* are lost on the next deploy (the committed `team.json` ships with every deploy). The URL is public — anyone with it can view your team's Jira through the token (read-only); add a password gate if that matters.
+
+> **Why not Netlify/Vercel?** They host the frontend fine, but the backend needs an always-on Node process: the work-log endpoint fans out to Jira and can take longer than their function timeouts (10–26 s) on a cold cache, and the team store would need a database/Blob replacement. If you ever want static-only hosting, the API would have to move to a separate service anyway.
+
 ## 🧪 Tests
 
 A jsdom runtime smoke test mounts the real app against the live backend:
