@@ -60,6 +60,10 @@ export default function MyTeam() {
       /* ignore */
     }
   };
+  // Remove flow state — hooks must run BEFORE the early "not connected"
+  // return below, so they live here with the other hooks.
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
 
   const connected = status?.connected;
 
@@ -132,11 +136,8 @@ export default function MyTeam() {
     (a, b) => b.tasks.total + b.bugs.total - (a.tasks.total + a.bugs.total)
   );
 
-  // Remove flow: the trash buttons open the reusable ConfirmModal; the
-  // actual removal only runs after the user confirms inside it.
-  const [removeTarget, setRemoveTarget] = useState(null);
-  const [removing, setRemoving] = useState(false);
-
+  // The trash buttons open the reusable ConfirmModal; the actual removal
+  // only runs after the user confirms inside it.
   const handleRemove = (m) => setRemoveTarget(m);
 
   const confirmRemove = async () => {
