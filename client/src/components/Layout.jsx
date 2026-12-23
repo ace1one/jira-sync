@@ -16,14 +16,12 @@ const groups = [
         to: '/',
         label: 'Home',
         icon: 'fa-house',
-        desc: 'Your work + your team, at a glance',
         title: 'Home: the main page — your work, your team, finished work, and what needs attention.',
       },
       {
         to: '/my-report',
         label: 'My Work',
         icon: 'fa-user',
-        desc: 'Only your tasks & bugs',
         title: 'My Work: YOUR own Jira issues — stats, charts, every issue and CSV export.',
       },
     ],
@@ -35,21 +33,18 @@ const groups = [
         to: '/team',
         label: 'Team',
         icon: 'fa-users',
-        desc: 'Add people & see their work',
         title: 'Team: add/remove teammates and see each person\u2019s tasks, bugs and report.',
       },
       {
         to: '/work-log',
         label: 'Work Log',
         icon: 'fa-clock',
-        desc: 'Time logged, per ticket & day',
         title: 'Work Log: time entries on team tickets — list, per-member summary and a calendar of hours per day.',
       },
       {
         to: '/browse',
         label: 'Browse',
         icon: 'fa-magnifying-glass',
-        desc: 'Look through the Jira boards',
         title: 'Browse: open tasks & bugs on your team\u2019s boards (read-only).',
       },
     ],
@@ -95,10 +90,7 @@ export default function Layout({ children }) {
                   className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
                 >
                   <span className="nav-icon"><i className={`fa-solid ${l.icon}`} aria-hidden="true" /></span>
-                  <span className="nav-text">
-                    <span className="nav-label">{l.label}</span>
-                    <span className="nav-desc">{l.desc}</span>
-                  </span>
+                  <span className="nav-label">{l.label}</span>
                 </NavLink>
               ))}
             </div>
