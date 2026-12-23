@@ -3,7 +3,6 @@ import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import * as db from './db.js';
 import * as jira from './jira.js';
 import { credsMiddleware } from './requestCreds.js';
 import { teamMiddleware, getTeam } from './requestTeam.js';
@@ -43,99 +42,6 @@ function parseRangeQuery(q = {}) {
 
 // ---- Health ----
 app.get('/api/health', (_req, res) => ok(res, { status: 'ok', time: new Date().toISOString() }));
-
-// ---- Teammates ----
-app.get('/api/teammates', (_req, res) => ok(res, db.listTeammates()));
-
-app.post('/api/teammates', (req, res) => {
-  const { name } = req.body || {};
-  if (!name || !String(name).trim()) return bad(res, 'Name is required');
-  ok(res, db.createTeammate(req.body), 201);
-});
-
-app.get('/api/teammates/:id', (req, res) => {
-  const tm = db.getTeammate(req.params.id);
-  if (!tm) return bad(res, 'Teammate not found', 404);
-  ok(res, tm);
-});
-
-app.put('/api/teammates/:id', (req, res) => {
-  const tm = db.updateTeammate(req.params.id, req.body || {});
-  if (!tm) return bad(res, 'Teammate not found', 404);
-  ok(res, tm);
-});
-
-app.delete('/api/teammates/:id', (req, res) => {
-  const deleted = db.deleteTeammate(req.params.id);
-  if (!deleted) return bad(res, 'Teammate not found', 404);
-  ok(res, { deleted: true });
-});
-
-// ---- Boards ----
-app.get('/api/boards', (req, res) => {
-  ok(res, db.listBoards({ teammateId: req.query.teammateId }));
-});
-
-app.post('/api/boards', (req, res) => {
-  const { name } = req.body || {};
-  if (!name || !String(name).trim()) return bad(res, 'Board name is required');
-  ok(res, db.createBoard(req.body), 201);
-});
-
-app.put('/api/boards/:id', (req, res) => {
-  const board = db.updateBoard(req.params.id, req.body || {});
-  if (!board) return bad(res, 'Board not found', 404);
-  ok(res, board);
-});
-
-app.delete('/api/boards/:id', (req, res) => {
-  const deleted = db.deleteBoard(req.params.id);
-  if (!deleted) return bad(res, 'Board not found', 404);
-  ok(res, { deleted: true });
-});
-
-// ---- Tasks & Bugs ----
-app.get('/api/tasks', (req, res) => {
-  ok(
-    res,
-    db.listTasks({
-      teammateId: req.query.teammateId,
-      boardId: req.query.boardId,
-      type: req.query.type,
-      status: req.query.status,
-      priority: req.query.priority,
-      search: req.query.search,
-    })
-  );
-});
-
-app.post('/api/tasks', (req, res) => {
-  const { title } = req.body || {};
-  if (!title || !String(title).trim()) return bad(res, 'Title is required');
-  ok(res, db.createTask(req.body), 201);
-});
-
-app.put('/api/tasks/:id', (req, res) => {
-  const task = db.updateTask(req.params.id, req.body || {});
-  if (!task) return bad(res, 'Task not found', 404);
-  ok(res, task);
-});
-
-app.patch('/api/tasks/:id/status', (req, res) => {
-  const { status } = req.body || {};
-  const task = db.updateTask(req.params.id, { status });
-  if (!task) return bad(res, 'Task not found', 404);
-  ok(res, task);
-});
-
-app.delete('/api/tasks/:id', (req, res) => {
-  const deleted = db.deleteTask(req.params.id);
-  if (!deleted) return bad(res, 'Task not found', 404);
-  ok(res, { deleted: true });
-});
-
-// ---- Stats ----
-app.get('/api/stats', (_req, res) => ok(res, db.getStats()));
 
 // ============================================================================
 // JIRA integration (read-only)
@@ -225,18 +131,6 @@ app.get('/api/jira/summary', async (req, res) => {
   }
 });
 
-// Full dataset (includes raw issues). Heavier; kept for compatibility.
-app.get('/api/jira/dataset', async (req, res) => {
-  try {
-    const includeIssues = req.query.noIssues !== '1';
-    const scope = req.query.scope === 'all' ? 'all' : 'open';
-    const data = await jira.getDataset({ includeIssues, scope });
-    ok(res, data);
-  } catch (err) {
-    bad(res, err.message, err.statusCode || 500);
-  }
-});
-
 app.get('/api/jira/stats', async (req, res) => {
   try {
     const scope = req.query.scope === 'all' ? 'all' : 'open';
@@ -267,7 +161,7 @@ app.get('/api/jira/search', async (req, res) => {
 app.post('/api/jira/refresh', async (_req, res) => {
   jira.clearCache();
   try {
-    const data = await jira.getDataset();
+    const data = await jira.getSummary('open');
     ok(res, { refreshed: true, totals: data.totals });
   } catch (err) {
     bad(res, err.message, err.statusCode || 500);

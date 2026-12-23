@@ -921,16 +921,3 @@ export async function getSummary(scope = 'open') {
     5 * 60 * 1000
   );
 }
-
-/**
- * Full dataset (boards + raw issues + aggregation). Heavier than getSummary;
- * kept for API compatibility / debugging.
- */
-export async function getDataset({ includeIssues = true, scope = 'open' } = {}) {
-  const data = await loadAndAggregate(scope);
-  if (!includeIssues) {
-    const { issues, ...rest } = data;
-    return rest;
-  }
-  return data;
-}

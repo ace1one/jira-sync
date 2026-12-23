@@ -22,8 +22,6 @@ export const jiraApi = {
   me: () => request('/me'),
   boards: () => request('/boards'),
   summary: (scope = 'open') => request(`/summary?scope=${scope}`),
-  dataset: (noIssues, scope = 'open') =>
-    request(`/dataset${noIssues ? '?noIssues=1' : ''}&scope=${scope}`),
   stats: (scope = 'open') => request(`/stats?scope=${scope}`),
   boardIssues: (boardId, scope = 'open') =>
     request(`/boards/${encodeURIComponent(boardId)}/issues?scope=${scope}`),

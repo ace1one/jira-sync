@@ -13,7 +13,6 @@
     "dev:client": "npm --workspace client run dev",
     "build": "npm --workspace client run build",
     "start": "npm --workspace server run start",
-    "seed": "npm --workspace server run seed",
     "test": "tsx test/smoke.mjs"
   },
   "devDependencies": {

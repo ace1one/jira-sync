@@ -120,12 +120,11 @@ jira-report/
 ├── package.json          # root scripts + npm workspaces
 ├── .env.example          # TEST-ONLY credential source for `npm test` (the app never reads .env)
 ├── server/
-│   ├── index.js          # Express routes (local + /api/jira/*)
+│   ├── index.js          # Express routes (/api/jira/* + /api/team)
 │   ├── jira.js           # Jira REST client, normalizers, aggregation
 │   ├── requestCreds.js   # per-request credentials (X-Jira-* headers → AsyncLocalStorage)
 │   ├── requestTeam.js    # per-request team (X-Team-Members header → AsyncLocalStorage)
-│   ├── db.js             # local JSON store (fallback)
-│   └── seed.js           # sample local data
+│   └── data/             # runtime dir (git-ignored; team.json = one-time legacy migration only)
 ├── client/
 │   ├── src/
 │   │   ├── App.jsx       # routes + Jira connection context
@@ -157,7 +156,6 @@ jira-report/
 | GET    | `/api/jira/boards`          | All accessible boards (fast, no issues)      |
 | GET    | `/api/jira/boards/:id/issues?scope=` | Open (default) or all issues on a board |
 | GET    | `/api/jira/summary?scope=`  | **Compact Home payload**: boards+counts, per-teammate, totals (`scope=open`\|`all`) |
-| GET    | `/api/jira/dataset`         | Boards + raw issues + aggregation (heavier)  |
 | GET    | `/api/jira/stats`           | Per-teammate + overall counts                |
 | GET    | `/api/jira/search?q=`       | Search issues by text                        |
 | GET    | `/api/jira/my-report?scope=` | **My Work**: the logged-in user's own stats + issues (one call) |
@@ -187,9 +185,6 @@ jira-report/
 > there are no add/remove endpoints anymore. Team-dependent endpoints
 > (`/api/team/stats`, `/api/team/boards`, `/api/jira/team-*`) read the caller's
 > team from the `X-Team-Members` header (base64 JSON) the client attaches.
-
-### Local (fallback data layer)
-The original local CRUD API (`/api/teammates`, `/api/boards`, `/api/tasks`, `/api/stats`) and JSON store (`server/db.js`) are still present as a fallback, though the UI is now Jira-centric.
 
 ## 🔒 Security notes
 
