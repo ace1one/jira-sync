@@ -1,0 +1,937 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Load .env from the PROJECT ROOT (one level up from server/), regardless of
+// the process working directory.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
+
+// ---------------------------------------------------------------------------
+// Jira Cloud REST client + normalizers.
+// Credentials come from environment variables (never exposed to the browser):
+//   JIRA_BASE_URL  e.g. https://your-company.atlassian.net
+//   JIRA_EMAIL     your Atlassian account email
+//   JIRA_API_TOKEN API token created at https://id.atlassian.com/manage-profile/security/api-tokens
+// ---------------------------------------------------------------------------
+
+const BASE_URL = (process.env.JIRA_BASE_URL || '').replace(/\/+$/, '');
+const EMAIL = process.env.JIRA_EMAIL || '';
+const API_TOKEN = process.env.JIRA_API_TOKEN || '';
+
+export function isConfigured() {
+  return Boolean(BASE_URL && EMAIL && API_TOKEN);
+}
+
+export function configStatus() {
+  return {
+    configured: isConfigured(),
+    baseUrl: BASE_URL || null,
+    hasEmail: Boolean(EMAIL),
+    hasToken: Boolean(API_TOKEN),
+  };
+}
+
+function authHeader() {
+  const raw = `${EMAIL}:${API_TOKEN}`;
+  return `Basic ${Buffer.from(raw, 'utf8').toString('base64')}`;
+}
+
+// --- Simple in-memory cache with TTL ---------------------------------------
+const cache = new Map();
+const inflight = new Map(); // key -> promise (request coalescing)
+const DEFAULT_TTL = 60 * 1000; // 60s
+
+async function cached(key, fn, ttl = DEFAULT_TTL) {
+  const now = Date.now();
+  const hit = cache.get(key);
+  if (hit && hit.expires > now) return hit.value;
+  // Coalesce concurrent cold requests for the same key into one fetch.
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fn().then(
+    (value) => {
+      cache.set(key, { value, expires: Date.now() + ttl });
+      inflight.delete(key);
+      return value;
+    },
+    (err) => {
+      inflight.delete(key);
+      throw err;
+    }
+  );
+  inflight.set(key, p);
+  return p;
+}
+
+export function clearCache() {
+  cache.clear();
+  inflight.clear();
+}
+
+// --- Core request ----------------------------------------------------------
+export async function jiraFetch(path, { query = {}, method = 'GET', body } = {}) {
+  if (!isConfigured()) {
+    const err = new Error('Jira is not configured. Set JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN.');
+    err.statusCode = 503;
+    throw err;
+  }
+  const url = new URL(`${BASE_URL}${path}`);
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+  }
+
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: authHeader(),
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 401 || res.status === 403) {
+    const err = new Error(
+      res.status === 401
+        ? 'Jira authentication failed. Check your email and API token.'
+        : 'Your Jira account does not have permission for this resource.'
+    );
+    err.statusCode = res.status;
+    throw err;
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const data = await res.json();
+      detail = data?.errorMessages?.join(', ') || data?.message || '';
+    } catch {
+      /* ignore */
+    }
+    const err = new Error(`Jira API error ${res.status}${detail ? `: ${detail}` : ''}`);
+    err.statusCode = res.status;
+    throw err;
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+// --- Normalizers ------------------------------------------------------------
+
+// Map any Jira status to one of our buckets using its status category.
+// Terminal-but-NOT-completed statuses (Declined / Rejected / Cancelled /
+// Won't Fix) get their own 'declined' bucket: many Jira workflows put them in
+// the "done" status category, but they are not completed work and must not
+// inflate the "Done" counts.
+const DECLINED_NAME_RE = /(declin|reject|cancel|wontfix|won'?t ?fix|wont ?do|won'?t ?do)/;
+
+export function bucketStatus(status) {
+  const name = (status?.name || '').toLowerCase();
+  if (DECLINED_NAME_RE.test(name)) return 'declined';
+  const category = status?.statusCategory?.key;
+  if (category === 'done') return 'done';
+  if (category === 'indeterminate') return 'in_progress';
+  if (category === 'new') return 'todo';
+  // Fallback by name heuristics if category is missing.
+  if (name.includes('done') || name.includes('closed') || name.includes('resolved') || name.includes('completed')) return 'done';
+  if (name.includes('progress') || name.includes('review') || name.includes('testing') || name.includes(' qa')) return 'in_progress';
+  return 'todo';
+}
+
+export function mapType(issueType) {
+  const name = (issueType?.name || '').toLowerCase();
+  if (name === 'bug' || name === 'defect') return 'bug';
+  return 'task';
+}
+
+export function mapPriority(priority) {
+  const name = (priority?.name || '').toLowerCase();
+  if (name.includes('highest') || name.includes('blocker') || name.includes('urgent')) return 'urgent';
+  if (name.includes('high') || name.includes('major')) return 'high';
+  if (name.includes('low') || name.includes('trivial') || name.includes('minor')) return 'low';
+  return 'medium';
+}
+
+export function normalizeIssue(issue, boardId = null) {
+  const f = issue.fields || {};
+  const assignee = f.assignee
+    ? {
+        id: f.assignee.accountId,
+        name: f.assignee.displayName,
+        email: f.assignee.emailAddress || null,
+        active: f.assignee.active,
+      }
+    : null;
+  return {
+    id: issue.id,
+    key: issue.key,
+    title: f.summary || '(no summary)',
+    type: mapType(f.issuetype),
+    issueTypeName: f.issuetype?.name || null,
+    status: bucketStatus(f.status),
+    statusName: f.status?.name || null,
+    priority: mapPriority(f.priority),
+    priorityName: f.priority?.name || null,
+    teammateId: assignee ? assignee.id : null,
+    assignee,
+    boardId,
+    projectKey: f.project?.key || null,
+    projectName: f.project?.name || null,
+    dueDate: f.duedate || null,
+    created: f.created || null,
+    updated: f.updated || null,
+    resolved: f.resolutiondate || null,
+    url: `${BASE_URL}/browse/${issue.key}`,
+    labels: f.labels || [],
+  };
+}
+
+export function normalizeBoard(board) {
+  return {
+    id: `jira_board_${board.id}`,
+    jiraId: board.id,
+    name: board.name,
+    type: board.type, // e.g. 'scrum', 'kanban'
+    projectKey: board.projectKey || null,
+    projectName: null,
+    projectType: board.projectType || null,
+    projectTypeKey: board.projectTypeKey || null,
+    avatarURL: board.avatarURIAbsolute || null,
+    url: `${BASE_URL}/jira/projects`,
+  };
+}
+
+export function normalizeUser(user) {
+  return {
+    id: user.accountId,
+    name: user.displayName,
+    email: user.emailAddress || null,
+    active: user.active !== false,
+    timeZone: user.timeZone || null,
+    avatarUrl: user.avatarUri || user.links?.avatar64?.href || null,
+    accountType: user.accountType || null,
+  };
+}
+
+// --- Paginated helpers ------------------------------------------------------
+
+async function paginate(path, { query = {}, listKey = 'values', maxPages = 20 } = {}) {
+  const out = [];
+  let startAt = 0;
+  const maxResults = 100;
+  for (let page = 0; page < maxPages; page++) {
+    const data = await jiraFetch(path, { query: { ...query, startAt, maxResults } });
+    const list = data?.[listKey] ?? [];
+    out.push(...list);
+    const total = data?.total ?? out.length;
+    startAt += maxResults;
+    if (list.length === 0 || startAt >= total || data?.isLast) break;
+  }
+  return out;
+}
+
+// --- Date range helpers ------------------------------------------------------
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Jira's documented JQL date literal format is "YYYY/MM/dd".
+function toJqlDate(iso) {
+  return iso.replaceAll('-', '/');
+}
+
+// "2026-12-22" -> "2026-12-23" (used so `updated < nextDay` includes the
+// whole end day).
+function nextDayIso(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Normalize a date range coming from query params or an options object.
+ * Accepts { days, from, to } where from/to are inclusive "YYYY-MM-DD" dates
+ * and days is a relative "last N days" cutoff. Custom from/to win over days;
+ * invalid/missing values fall back safely.
+ */
+export function normalizeRange({ days, from, to } = {}) {
+  const d = Math.min(365, Math.max(0, parseInt(days, 10) || 0));
+  let f = ISO_DATE.test(String(from || '')) ? String(from) : '';
+  let t = ISO_DATE.test(String(to || '')) ? String(to) : '';
+  if (f && t && f > t) [f, t] = [t, f]; // tolerate reversed ranges
+  return { days: f || t ? 0 : d, from: f, to: t };
+}
+
+/**
+ * JQL condition fragment limiting issues to those updated inside the range.
+ * Returns '' when there is no limit.
+ */
+export function updatedRangeClause({ days = 0, from = '', to = '' } = {}) {
+  const parts = [];
+  if (from) parts.push(`updated >= "${toJqlDate(from)}"`);
+  if (to) parts.push(`updated < "${toJqlDate(nextDayIso(to))}"`);
+  if (!from && !to && days > 0) parts.push(`updated >= -${days}d`);
+  return parts.join(' AND ');
+}
+
+// --- Public API -------------------------------------------------------------
+
+export async function getMyself() {
+  return cached('myself', () => jiraFetch('/rest/api/3/myself'), 5 * 60 * 1000);
+}
+
+export async function getBoards() {
+  return cached('boards', () => paginate('/rest/agile/1.0/board'), 2 * 60 * 1000);
+}
+
+// Normalized boards only (no issue fetching) — fast, for board lists/dropdowns.
+export async function getBoardsList() {
+  const boardsRaw = await getBoards();
+  return boardsRaw.map(normalizeBoard);
+}
+
+const ISSUE_FIELDS = [
+  'summary',
+  'issuetype',
+  'status',
+  'priority',
+  'assignee',
+  'project',
+  'created',
+  'updated',
+  'resolutiondate',
+  'duedate',
+  'labels',
+].join(',');
+
+// JQL used to fetch only ACTIVE (not done) issues for the "open" scope.
+// This matches our status bucketing (statusCategory-based) and dramatically
+// reduces the number of issues fetched on large Jira instances.
+const OPEN_JQL = 'statusCategory != done ORDER BY updated DESC';
+
+/**
+ * Fetch issues for a single board.
+ * @param {number|string} boardJiraId numeric Jira board id
+ * @param {'open'|'all'} scope 'open' = active issues only (default, fast);
+ *                             'all' = every issue (slower on big instances)
+ */
+export async function getBoardIssues(boardJiraId, scope = 'open') {
+  const jql = scope === 'open' ? OPEN_JQL : 'ORDER BY updated DESC';
+  return cached(
+    `board_issues_${boardJiraId}_${scope}`,
+    () =>
+      paginate(`/rest/agile/1.0/board/${boardJiraId}/issue`, {
+        query: { fields: ISSUE_FIELDS, jql },
+        listKey: 'issues',
+        maxPages: scope === 'open' ? 10 : 20,
+      }),
+    5 * 60 * 1000
+  );
+}
+
+/**
+ * Global JQL search via the new /rest/api/3/search/jql endpoint (the old
+ * /rest/api/3/search was removed by Atlassian). Uses cursor pagination.
+ * @param {string} jql
+ * @param {{ maxPages?: number }} [opts] cap pages fetched (1 page = 100 issues)
+ */
+export async function searchIssues(jql, { maxPages = 20 } = {}) {
+  return cached(
+    `search_${jql}_${maxPages}`,
+    async () => {
+      const out = [];
+      let nextPageToken;
+      for (let page = 0; page < maxPages; page++) {
+        const body = { jql, maxResults: 100, fields: ISSUE_FIELDS.split(',') };
+        if (nextPageToken) body.nextPageToken = nextPageToken;
+        const data = await jiraFetch('/rest/api/3/search/jql', { method: 'POST', body });
+        out.push(...(data?.issues ?? []));
+        if (data?.isLast || !data?.nextPageToken) break;
+        nextPageToken = data.nextPageToken;
+      }
+      return out;
+    },
+    60 * 1000
+  );
+}
+
+/**
+ * All issues assigned to a specific user (across projects), by scope.
+ * Used for the per-user report.
+ * @param {number|{ days?: number, from?: string, to?: string }} [range]
+ *        last N days (number) or a custom { from, to } "YYYY-MM-DD" range
+ */
+export async function getUserIssues(accountId, scope = 'open', range = 0) {
+  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
+  const statusFilter = scope === 'open' ? ' AND statusCategory != done' : '';
+  const clause = updatedRangeClause(r);
+  const jql = `assignee = "${accountId}"${statusFilter}${clause ? ` AND ${clause}` : ''} ORDER BY updated DESC`;
+  const raw = await searchIssues(jql);
+  return raw.map((i) => normalizeIssue(i));
+}
+
+// --- Work logs ---------------------------------------------------------------
+
+/** Local (server-timezone) "YYYY-MM-DD" for a Date. */
+function localDateIso(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+/**
+ * Extract plain text from an Atlassian Document Format (ADF) tree — worklog
+ * comments are stored as ADF in Jira Cloud.
+ */
+export function adfToText(node) {
+  if (!node || typeof node !== 'object') return '';
+  if (node.type === 'text') return node.text || '';
+  if (Array.isArray(node.content)) {
+    return node.content
+      .map((c) => adfToText(c))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  return '';
+}
+
+/**
+ * Work logs for the team: which ticket has which time entry (author, started,
+ * spent seconds, comment).
+ *
+ * Jira's `worklogOwner` JQL is unreliable on some Cloud instances (it matches
+ * nothing), so we search for issues ASSIGNED to the team that have a worklog
+ * inside the date range (`worklogDate`), then fetch each issue's worklogs and
+ * keep only the entries written by team members.
+ *
+ * @param {{ accountId: string }[]} team
+ * @param {{ days?: number, from?: string, to?: string }} [range] omitted →
+ *        last 30 days; explicit `days: 0` ("All time") → no date limit
+ * @param {{ includeMe?: boolean, maxEntries?: number, maxIssues?: number }} [opts]
+ */
+export async function getTeamWorklogs(
+  team,
+  range = { days: 30 },
+  { includeMe = false, maxEntries = 400, maxIssues = 60 } = {}
+) {
+  // No range given at all → default to the last 30 days (worklogs are noisy).
+  // An explicit range — including { days: 0 } ("All time") — is respected, so
+  // the Work Log's "All time" preset really means all time (capped by
+  // maxIssues/maxEntries, with `truncated` telling the client).
+  const daysGiven = range && range.days !== undefined && range.days !== null && range.days !== '';
+  const rangeGiven = daysGiven || Boolean(range && (range.from || range.to));
+  const eff = normalizeRange(rangeGiven ? range : { days: 30 });
+
+  let members = team || [];
+  if (includeMe) {
+    try {
+      const me = await getMyself();
+      if (!members.some((m) => m.accountId === me.accountId)) {
+        members = [{ accountId: me.accountId, name: me.displayName }, ...members];
+      }
+    } catch (err) {
+      console.warn(`Could not prepend current user for worklogs: ${err.message}`);
+    }
+  }
+
+  const ids = [...new Set(members.map((m) => m.accountId))];
+  if (ids.length === 0) {
+    return { range: eff, members: [], entries: [], totalSpentSeconds: 0, truncated: false };
+  }
+
+  // Resolve a relative "days" window to explicit dates so the JQL and the
+  // per-entry filter below share exactly one window.
+  let fromIso = eff.from;
+  let toIso = eff.to;
+  if (!fromIso && !toIso && eff.days > 0) {
+    const d = new Date();
+    d.setDate(d.getDate() - eff.days);
+    fromIso = localDateIso(d);
+  }
+
+  const key = `team_worklogs_${fromIso}_${toIso}_${[...ids].sort().join('|')}_${maxEntries}`;
+  return cached(
+    key,
+    async () => {
+      const idClause = ids.map((id) => `"${id}"`).join(', ');
+      const wl = [];
+      if (fromIso) wl.push(`worklogDate >= "${toJqlDate(fromIso)}"`);
+      if (toIso) wl.push(`worklogDate < "${toJqlDate(nextDayIso(toIso))}"`);
+      const jql = `assignee in (${idClause})${wl.length ? ` AND ${wl.join(' AND ')}` : ''} ORDER BY updated DESC`;
+      const issues = await searchIssues(jql, { maxPages: 3 });
+
+      const idSet = new Set(ids);
+      const entries = [];
+      let truncated = false;
+      const candidates = issues.slice(0, maxIssues);
+      // Fetch worklogs in small parallel batches (polite to Jira's rate limits).
+      for (let i = 0; i < candidates.length && !truncated; i += 8) {
+        const batch = candidates.slice(i, i + 8);
+        const results = await Promise.allSettled(
+          batch.map((issue) =>
+            jiraFetch(`/rest/api/3/issue/${encodeURIComponent(issue.key)}/worklog`, {
+              query: { maxResults: 100 },
+            })
+          )
+        );
+        for (let b = 0; b < results.length; b++) {
+          const issue = batch[b];
+          const res = results[b];
+          if (res.status !== 'fulfilled') {
+            console.warn(`Could not fetch worklogs for ${issue.key}: ${res.reason?.message}`);
+            continue;
+          }
+          for (const w of res.value?.worklogs ?? []) {
+            if (!idSet.has(w.author?.accountId)) continue;
+            const day = (w.started || '').slice(0, 10);
+            if (fromIso && day && day < fromIso) continue;
+            if (toIso && day && day > toIso) continue;
+            entries.push({
+              id: w.id,
+              issueKey: issue.key,
+              issueUrl: `${BASE_URL}/browse/${issue.key}`,
+              issueTitle: issue.fields?.summary || '',
+              issueType: issue.fields?.issuetype?.name || null,
+              issueStatus: issue.fields?.status?.name || null,
+              issueStatusBucket: bucketStatus(issue.fields?.status),
+              // Project ("group") the ticket belongs to — used to break hours
+              // down per group on the Work Log page. Falls back to the key
+              // prefix (e.g. "XP-123" → "XP") when the field is missing.
+              projectKey: issue.fields?.project?.key || issue.key.split('-')[0] || null,
+              projectName: issue.fields?.project?.name || null,
+              authorId: w.author?.accountId,
+              authorName: w.author?.displayName || 'Unknown',
+              started: w.started || '',
+              spentSeconds: w.timeSpentSeconds || 0,
+              comment: adfToText(w.comment),
+            });
+          }
+          if (entries.length >= maxEntries) {
+            truncated = true;
+            break;
+          }
+        }
+      }
+
+      entries.sort((a, b) => (b.started || '').localeCompare(a.started || ''));
+      const totalSpentSeconds = entries.reduce((a, e) => a + (e.spentSeconds || 0), 0);
+      return {
+        range: { days: eff.days, from: fromIso, to: toIso },
+        members: members.map((m) => ({ accountId: m.accountId, name: m.name })),
+        entries: entries.slice(0, maxEntries),
+        totalSpentSeconds,
+        truncated,
+      };
+    },
+    2 * 60 * 1000
+  );
+}
+
+/**
+ * Aggregate normalized issues into stats for one person.
+ * Bug stats include a per-raw-status breakdown (e.g. "Ready for Test",
+ * "In Progress", "Done") so reports can show the full bug lifecycle,
+ * not just open vs done.
+ * @param {Array} issues normalized issues (any scope)
+ */
+export function computeIssueStats(issues) {
+  const list = issues || [];
+  const bugs = list.filter((i) => i.type === 'bug');
+  const tasks = list.filter((i) => i.type !== 'bug');
+  const tally = (arr) => ({
+    total: arr.length,
+    // "Open" = active work only (To Do + In Progress). Declined/Rejected/
+    // Cancelled items are terminal but NOT completed work, so they are
+    // excluded from both `open` and `done` and counted separately.
+    open: arr.filter((i) => i.status === 'todo' || i.status === 'in_progress').length,
+    todo: arr.filter((i) => i.status === 'todo').length,
+    inProgress: arr.filter((i) => i.status === 'in_progress').length,
+    done: arr.filter((i) => i.status === 'done').length,
+    declined: arr.filter((i) => i.status === 'declined').length,
+  });
+  const byStatusMap = new Map();
+  for (const b of bugs) {
+    const name = b.statusName || b.status;
+    if (!byStatusMap.has(name)) {
+      byStatusMap.set(name, { name, count: 0, bucket: b.status });
+    }
+    byStatusMap.get(name).count++;
+  }
+  const byStatus = [...byStatusMap.values()].sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+  );
+  return { tasks: tally(tasks), bugs: { ...tally(bugs), byStatus } };
+}
+
+/**
+ * Per-team-member stats across ALL projects (assignee JQL) — the same data
+ * source the personal report modal uses, so the numbers on the My Team page
+ * always match what you see inside a member's report.
+ * @param {{ accountId: string }[]} team
+ * @param {'open'|'all'} scope 'all' = every issue ever (needed for full bug
+ *                            reports incl. done / ready-for-test)
+ * @param {number|{ days?: number, from?: string, to?: string }} [range]
+ *        last N days (number) or a custom { from, to } "YYYY-MM-DD" range
+ * @param {{ includeMe?: boolean }} [opts] includeMe: also count the logged-in
+ *        Jira user (the .env account) as the first member — the client badges
+ *        that row "you" via `meAccountId` / `isMe`.
+ */
+export async function getTeamStats(team, scope = 'all', range = 0, { includeMe = false } = {}) {
+  const baseMembers = team || [];
+  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
+
+  // Optionally prepend the logged-in user so the dashboard includes "me".
+  let members = baseMembers;
+  let meAccountId = null;
+  if (includeMe) {
+    try {
+      const me = await getMyself();
+      meAccountId = me.accountId;
+      if (!baseMembers.some((m) => m.accountId === me.accountId)) {
+        members = [
+          {
+            accountId: me.accountId,
+            name: me.displayName,
+            email: me.emailAddress || null,
+            avatarUrl: me.links?.avatar64?.href || null,
+          },
+          ...baseMembers,
+        ];
+      }
+    } catch (err) {
+      console.warn(`Could not prepend current user for stats: ${err.message}`);
+    }
+  }
+
+  const key = `team_stats_${scope}_${r.days}_${r.from}_${r.to}_${includeMe ? 'me_' : ''}${members
+    .map((m) => m.accountId)
+    .sort()
+    .join('|')}`;
+  return cached(key, async () => {
+    const list = await Promise.all(
+      members.map(async (m) => {
+        try {
+          const issues = await getUserIssues(m.accountId, scope, r);
+          return { ...m, isMe: m.accountId === meAccountId, ...computeIssueStats(issues), error: null };
+        } catch (err) {
+          console.warn(`Could not fetch issues for ${m.name || m.accountId}: ${err.message}`);
+          return { ...m, isMe: m.accountId === meAccountId, ...computeIssueStats([]), error: err.message };
+        }
+      })
+    );
+    const totals = list.reduce(
+      (acc, m) => ({
+        tasks: acc.tasks + m.tasks.total,
+        openTasks: acc.openTasks + m.tasks.open,
+        bugs: acc.bugs + m.bugs.total,
+        openBugs: acc.openBugs + m.bugs.open,
+        doneBugs: acc.doneBugs + m.bugs.done,
+        declinedTasks: acc.declinedTasks + m.tasks.declined,
+        declinedBugs: acc.declinedBugs + m.bugs.declined,
+      }),
+      { tasks: 0, openTasks: 0, bugs: 0, openBugs: 0, doneBugs: 0, declinedTasks: 0, declinedBugs: 0 }
+    );
+    return { scope, days: r.days, from: r.from, to: r.to, members: list, totals };
+  }, 5 * 60 * 1000);
+}
+
+/**
+ * Boards where at least one team member has open work — "my assigned boards".
+ * Reuses the cached board summary, so it costs no extra Jira calls.
+ * @param {{ accountId: string }[]} team
+ * @param {{ includeMe?: boolean }} [opts] includeMe: also count the logged-in
+ *        Jira user's open work when deciding which boards to show.
+ */
+export async function getTeamBoards(team, { includeMe = false } = {}) {
+  const members = team || [];
+  if (members.length === 0 && !includeMe) return [];
+
+  let meId = null;
+  if (includeMe) {
+    try {
+      meId = (await getMyself()).accountId;
+    } catch (err) {
+      console.warn(`Could not prepend current user for boards: ${err.message}`);
+    }
+  }
+
+  const key = `team_boards_${includeMe ? 'me_' : ''}${[...members.map((m) => m.accountId), meId]
+    .filter(Boolean)
+    .sort()
+    .join('|')}`;
+  return cached(key, async () => {
+    const summary = await getSummary('open');
+    const teamIds = new Set(members.map((m) => m.accountId));
+    if (meId) teamIds.add(meId);
+    const byBoard = new Map();
+    for (const tm of summary.byTeammate) {
+      if (!teamIds.has(tm.id)) continue;
+      for (const b of tm.boards || []) {
+        if (!byBoard.has(b)) byBoard.set(b, new Set());
+        byBoard.get(b).add(tm.id);
+      }
+    }
+    const all = await getBoardsList();
+    return all
+      .filter((b) => byBoard.has(b.id))
+      .map((b) => ({ ...b, teamMemberIds: [...byBoard.get(b.id)] }));
+  }, 5 * 60 * 1000);
+}
+
+/**
+ * Team "insights" for the Home page: recently completed work, plus overdue
+ * and due-soon open issues. Scoped to the team (+ optionally the logged-in
+ * user via includeMe). Declined/rejected items are excluded from
+ * "recentlyCompleted" — a declined task is not completed work.
+ * @param {{ accountId: string }[]} team
+ */
+export async function getTeamInsights(
+  team,
+  { includeMe = false, completedDays = 14, dueSoonDays = 7, limit = 20 } = {}
+) {
+  const members = team || [];
+  const ids = members.map((m) => m.accountId).filter(Boolean);
+  if (includeMe) {
+    try {
+      const me = await getMyself();
+      if (!ids.includes(me.accountId)) ids.push(me.accountId);
+    } catch {
+      /* ignore — fall back to team-only */
+    }
+  }
+  if (ids.length === 0) {
+    return { recentlyCompleted: [], completedCount: 0, overdue: [], dueSoon: [] };
+  }
+
+  const key = `team_insights_${completedDays}_${dueSoonDays}_${includeMe ? 'me_' : ''}${[...ids]
+    .sort()
+    .join('|')}`;
+  return cached(key, async () => {
+    const inClause = ids.map((id) => `"${id}"`).join(', ');
+
+    // Resolved by the team recently (declined filtered out below).
+    const completedJql = `assignee in (${inClause}) AND statusCategory = done AND resolutiondate >= -${completedDays}d ORDER BY resolutiondate DESC`;
+    // Open issues that carry a due date (split overdue / due-soon below).
+    const dueJql = `assignee in (${inClause}) AND due is not EMPTY AND statusCategory != done ORDER BY due ASC`;
+
+    const [completedRaw, dueRaw] = await Promise.all([
+      searchIssues(completedJql, { maxPages: 1 }).catch(() => []),
+      searchIssues(dueJql, { maxPages: 1 }).catch(() => []),
+    ]);
+
+    const completed = completedRaw
+      .map((i) => normalizeIssue(i))
+      .filter((i) => i.status !== 'declined'); // declined ≠ completed
+
+    // Local "today" as YYYY-MM-DD for safe date-string comparison.
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmtLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const now = new Date();
+    const todayStr = fmtLocal(now);
+    const soon = new Date(now);
+    soon.setDate(soon.getDate() + dueSoonDays);
+    const soonStr = fmtLocal(soon);
+
+    const overdue = [];
+    const dueSoon = [];
+    for (const raw of dueRaw) {
+      const dueStr = String(raw.fields?.duedate || '').slice(0, 10);
+      if (!dueStr) continue;
+      const issue = normalizeIssue(raw);
+      if (dueStr < todayStr) overdue.push(issue);
+      else if (dueStr <= soonStr) dueSoon.push(issue);
+    }
+
+    return {
+      recentlyCompleted: completed.slice(0, limit),
+      completedCount: completed.length,
+      overdue: overdue.slice(0, limit),
+      dueSoon: dueSoon.slice(0, limit),
+    };
+  }, 2 * 60 * 1000);
+}
+
+/**
+ * Recent team activity: issues updated in the last `days` days (newest first).
+ * Powers the "activity log" feed.
+ * @param {number|{ days?: number, from?: string, to?: string }} [range]
+ *        defaults to the last 7 days
+ */
+export async function getActivity(range = { days: 7 }, limit = 150) {
+  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
+  const eff = r.days > 0 || r.from || r.to ? r : { ...r, days: 7 };
+  const clause = updatedRangeClause(eff) || 'updated >= -7d';
+  const jql = `${clause} ORDER BY updated DESC`;
+  const raw = await searchIssues(jql, { maxPages: 2 });
+  return raw.slice(0, limit).map((i) => normalizeIssue(i));
+}
+
+export async function getAssignableUsers(projectKey) {
+  return cached(
+    `assignable_${projectKey}`,
+    () => jiraFetch('/rest/api/3/user/assignable/search', { query: { project: projectKey, maxResults: 100 } }),
+    5 * 60 * 1000
+  );
+}
+
+function normalizeUserBasic(u) {
+  return {
+    accountId: u.accountId,
+    name: u.displayName || 'Unknown',
+    email: u.emailAddress || null,
+    avatarUrl:
+      u.avatarUrls?.['48x48'] ||
+      u.avatarUrls?.['32x32'] ||
+      u.links?.avatar64?.href ||
+      null,
+    active: u.active !== false,
+  };
+}
+
+/**
+ * Search Jira users by name/email (for adding team members).
+ * Uses GET /rest/api/3/user/search?query=... (the `username` param is blocked
+ * in GDPR-strict mode, but `query` works).
+ */
+export async function searchUsers(query) {
+  const q = (query || '').trim();
+  if (!q) return [];
+  const raw = await cached(
+    `user_search_${q.toLowerCase()}`,
+    () => jiraFetch('/rest/api/3/user/search', { query: { query: q, maxResults: 12 } }),
+    2 * 60 * 1000
+  );
+  const list = Array.isArray(raw) ? raw : raw?.users ?? [];
+  return list.map(normalizeUserBasic);
+}
+
+// --- Aggregate data for the dashboard --------------------------------------
+
+/**
+ * Loads boards + issues (per scope) and computes all aggregations.
+ * Internal helper shared by getSummary() and getDataset().
+ */
+async function loadAndAggregate(scope) {
+  const boardsRaw = await getBoards();
+  const boards = boardsRaw.map(normalizeBoard);
+
+  // Fetch issues per board in parallel; a failing board yields [] (not a crash).
+  const perBoard = await Promise.all(
+    boards.map(async (b) => {
+      try {
+        const raw = await getBoardIssues(b.jiraId, scope);
+        return raw.map((i) => normalizeIssue(i, b.id));
+      } catch (err) {
+        console.warn(`Could not fetch issues for board ${b.name}: ${err.message}`);
+        return [];
+      }
+    })
+  );
+  // Deduplicate by issue key (an issue can appear on multiple boards).
+  const seen = new Map();
+  for (const list of perBoard) {
+    for (const issue of list) {
+      if (!seen.has(issue.key)) seen.set(issue.key, issue);
+    }
+  }
+  const issues = [...seen.values()];
+
+  // Per-board counts.
+  const boardCounts = {};
+  for (const issue of issues) {
+    if (!issue.boardId) continue;
+    if (!boardCounts[issue.boardId]) boardCounts[issue.boardId] = { tasks: 0, bugs: 0, openBugs: 0 };
+    const c = boardCounts[issue.boardId];
+    if (issue.type === 'bug') {
+      c.bugs++;
+      if (issue.status !== 'done') c.openBugs++;
+    } else {
+      c.tasks++;
+    }
+  }
+
+  // Build teammate map from assignees.
+  const teammateMap = new Map();
+  for (const issue of issues) {
+    if (!issue.assignee) continue;
+    if (!teammateMap.has(issue.teammateId)) {
+      teammateMap.set(issue.teammateId, {
+        id: issue.assignee.id,
+        name: issue.assignee.name,
+        email: issue.assignee.email,
+        boards: new Set(),
+        totalTasks: 0,
+        totalBugs: 0,
+        openBugs: 0,
+        doneTasks: 0,
+        inProgress: 0,
+        todo: 0,
+      });
+    }
+    const tm = teammateMap.get(issue.teammateId);
+    tm.boards.add(issue.boardId);
+    if (issue.type === 'bug') {
+      tm.totalBugs++;
+      if (issue.status !== 'done') tm.openBugs++;
+    } else {
+      tm.totalTasks++;
+    }
+    if (issue.status === 'done') tm.doneTasks++;
+    else if (issue.status === 'in_progress') tm.inProgress++;
+    else tm.todo++;
+  }
+
+  const byTeammate = [...teammateMap.values()].map((tm) => ({
+    ...tm,
+    boards: [...tm.boards].filter(Boolean),
+    boardCount: tm.boards.size,
+  }));
+  byTeammate.sort((a, b) => b.totalTasks + b.totalBugs - (a.totalTasks + a.totalBugs));
+
+  const totals = {
+    scope,
+    teammates: byTeammate.length,
+    boards: boards.length,
+    tasks: issues.filter((i) => i.type === 'task').length,
+    bugs: issues.filter((i) => i.type === 'bug').length,
+    openBugs: issues.filter((i) => i.type === 'bug' && i.status !== 'done').length,
+    done: issues.filter((i) => i.status === 'done').length,
+    inProgress: issues.filter((i) => i.status === 'in_progress').length,
+    todo: issues.filter((i) => i.status === 'todo').length,
+    unassigned: issues.filter((i) => !i.teammateId).length,
+  };
+
+  return { boards, issues, byTeammate, totals, boardCounts };
+}
+
+/**
+ * Compact dashboard payload: boards (with counts) + per-teammate aggregation +
+ * totals. Does NOT include the raw issue list, so the response stays small
+ * even on very large Jira instances. Cached per scope.
+ */
+export async function getSummary(scope = 'open') {
+  return cached(
+    `summary_${scope}`,
+    async () => {
+      const { boards, byTeammate, totals, boardCounts } = await loadAndAggregate(scope);
+      const boardsWithCounts = boards.map((b) => ({
+        ...b,
+        ...(boardCounts[b.id] || { tasks: 0, bugs: 0, openBugs: 0 }),
+      }));
+      return { scope, boards: boardsWithCounts, byTeammate, totals };
+    },
+    5 * 60 * 1000
+  );
+}
+
+/**
+ * Full dataset (boards + raw issues + aggregation). Heavier than getSummary;
+ * kept for API compatibility / debugging.
+ */
+export async function getDataset({ includeIssues = true, scope = 'open' } = {}) {
+  const data = await loadAndAggregate(scope);
+  if (!includeIssues) {
+    const { issues, ...rest } = data;
+    return rest;
+  }
+  return data;
+}

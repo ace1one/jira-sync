@@ -1,0 +1,319 @@
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useJira, useTeam } from '../App.jsx';
+import { jiraApi } from '../jiraApi.js';
+import Avatar from '../components/Avatar.jsx';
+import ConnectBanner from '../components/ConnectBanner.jsx';
+import SetupInstructions from '../components/SetupInstructions.jsx';
+import { StatusBadge, PriorityBadge, TypeBadge } from '../components/Badges.jsx';
+import { Donut, HBars, Legend, BUCKET_COLORS, BUCKET_LABELS } from '../components/Charts.jsx';
+import DateRangePicker from '../components/DateRangePicker.jsx';
+import {
+  colorFor,
+  toCsvWithMeta,
+  downloadCsv,
+  formatDate,
+  DEFAULT_RANGE,
+  isDefaultRange,
+  rangeLabel,
+  rangeSlug,
+} from '../utils.js';
+
+/**
+ * My Report — YOUR OWN Jira work (the account connected in .env).
+ *
+ * This is separate from "My Team" (which is only about the teammates you
+ * choose) and "Team Reports" (which is only about them). Here you get your
+ * own stats, charts, full issue list, date range and CSV export.
+ */
+export default function MyReport() {
+  const { status, loading } = useJira();
+  const { team } = useTeam();
+  const [scope, setScope] = useState('open');
+  const [range, setRange] = useState(DEFAULT_RANGE);
+  const [data, setData] = useState(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [error, setError] = useState(null);
+
+  const connected = status?.connected;
+  const me = status?.user || null;
+  const inTeam = useMemo(
+    () => !!me && team.some((t) => t.accountId === me.accountId),
+    [team, me]
+  );
+
+  const load = useCallback(() => {
+    if (!connected || !me?.accountId) return;
+    setLoadingData(true);
+    jiraApi
+      .myReport(scope, range)
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoadingData(false));
+  }, [connected, me?.accountId, scope, range]);
+
+  useEffect(() => {
+    load();
+    const onRefresh = () => load();
+    window.addEventListener('jira-refresh', onRefresh);
+    return () => window.removeEventListener('jira-refresh', onRefresh);
+  }, [load, team]);
+
+  if (loading) return <div className="page-loading">Checking Jira connection…</div>;
+  if (!status?.configured || !connected) return <SetupInstructions status={status} />;
+  if (!me) return <div className="page-loading">Loading your Jira account…</div>;
+
+  const stats = data?.stats;
+  const issues = data?.issues ?? [];
+  const isOpen = scope === 'open';
+  const rangeHint = isDefaultRange(range) ? '' : ` · ${rangeLabel(range)}`;
+  const inProgress = stats ? stats.tasks.inProgress + stats.bugs.inProgress : 0;
+  const todo = stats ? stats.tasks.todo + stats.bugs.todo : 0;
+  const done = stats ? stats.tasks.done + stats.bugs.done : 0;
+  const declined = stats ? stats.tasks.declined + stats.bugs.declined : 0;
+  const bugStatuses = stats?.bugs?.byStatus ?? [];
+  const color = colorFor(me.accountId);
+
+  const exportCsv = () => {
+    const cols = [
+      { label: 'Key', get: (i) => i.key },
+      { label: 'Title', get: (i) => i.title },
+      { label: 'Type', get: (i) => i.issueTypeName || i.type },
+      { label: 'Status', get: (i) => i.statusName || i.status },
+      { label: 'Priority', get: (i) => i.priorityName || i.priority },
+      { label: 'Updated', get: (i) => i.updated || '' },
+      { label: 'Link', get: (i) => i.url },
+    ];
+    downloadCsv(
+      `my-report-${me.name.replace(/\s+/g, '-')}_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsvWithMeta(issues, cols, {
+        report: `My Work — ${me.name}`,
+        scope: isOpen ? 'Open — to do + in progress only' : 'All — every ticket, every status',
+        range: rangeLabel(range),
+      })
+    );
+  };
+
+  return (
+    <div className="page">
+      <ConnectBanner />
+      <div className="page-header">
+        <div>
+          <h1>
+            <i className="fa-solid fa-user" aria-hidden="true" /> My Work <span className="you-badge">you</span>
+          </h1>
+          <p className="page-sub">
+            Your own Jira work — the account you're connected as
+            {inTeam ? " (you're also on the Team list)" : ''}
+            {rangeHint}. Your teammates' work is on the <strong>Team</strong> page.
+          </p>
+        </div>
+        <div className="header-controls">
+          <div className="scope-toggle" role="group" aria-label="Scope">
+            <button
+              className={isOpen ? 'active' : ''}
+              onClick={() => setScope('open')}
+              title="Active issues only"
+            >
+              Open work
+            </button>
+            <button
+              className={!isOpen ? 'active' : ''}
+              onClick={() => setScope('all')}
+              title="Every issue ever assigned to you (incl. done)"
+            >
+              All time
+            </button>
+          </div>
+          <DateRangePicker value={range} onChange={setRange} />
+          <button className="btn btn-primary" onClick={exportCsv} disabled={!stats}>
+            <i className="fa-solid fa-file-csv" aria-hidden="true" /> Export CSV
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="form-error" style={{ marginBottom: 16 }}><i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /> {error}</div>}
+
+      {/* ---- Who is this report for ---- */}
+      <div className="panel my-report-card">
+        <div className="my-report-body">
+          <div className="cell-person">
+            <Avatar name={me.name} color={color} size={44} />
+            <div>
+              <div className="cell-name">
+                {me.name} <span className="you-badge">you</span>
+              </div>
+              <div className="cell-role">{me.email || '—'}</div>
+            </div>
+          </div>
+          {loadingData && !stats ? (
+            <div className="page-loading">Loading your issues from Jira…</div>
+          ) : stats ? (
+            <div className="my-report-stats">
+              <span className="chip chip-task" title={isOpen ? 'Open tasks' : 'All tasks'}>
+                {isOpen ? stats.tasks.open : stats.tasks.total} {isOpen ? 'open tasks' : 'tasks'}
+              </span>
+              <span
+                className={
+                  (isOpen ? stats.bugs.open : stats.bugs.total) > 0
+                    ? 'chip chip-bug'
+                    : 'chip chip-zero'
+                }
+                title={isOpen ? 'Open bugs' : 'All bugs'}
+              >
+                {isOpen ? stats.bugs.open : stats.bugs.total} {isOpen ? 'open bugs' : 'bugs'}
+              </span>
+              <span className="chip chip-open" title="In progress">
+                {inProgress} in progress
+              </span>
+              <span className="chip chip-zero" title="To do">
+                {todo} to do
+              </span>
+              <span className="chip chip-task" title="Done">
+                {done} done
+              </span>
+              {declined > 0 && (
+                <span
+                  className="chip chip-declined"
+                  title="Declined / rejected / cancelled — not counted as done or open"
+                >
+                  {declined} declined
+                </span>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ---- Charts ---- */}
+      {stats && (bugStatuses.length > 0 || issues.length > 0) && (
+        <div className="chart-row">
+          {bugStatuses.length > 0 && (
+            <div className="panel chart-card">
+              <div className="panel-header">
+                <h2><i className="fa-solid fa-bug" aria-hidden="true" /> My bugs by status</h2>
+                <span className="panel-hint">every bug assigned to you{rangeHint}</span>
+              </div>
+              <div className="chart-body">
+                <Donut
+                  segments={bugStatuses.map((s) => ({
+                    label: s.name,
+                    value: s.count,
+                    color: BUCKET_COLORS[s.bucket] || '#64748b',
+                  }))}
+                  centerLabel="bugs"
+                />
+                <Legend
+                  items={bugStatuses.map((s) => ({
+                    label: s.name,
+                    value: s.count,
+                    color: BUCKET_COLORS[s.bucket] || '#64748b',
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+          <div className="panel chart-card">
+            <div className="panel-header">
+              <h2><i className="fa-solid fa-chart-pie" aria-hidden="true" /> My work status</h2>
+              <span className="panel-hint">To Do / In Progress / Done</span>
+            </div>
+            <div className="chart-body">
+              <HBars
+                rows={[
+                  {
+                    label: 'All my issues',
+                    value: issues.length,
+                    segments: [
+                      { value: todo, color: BUCKET_COLORS.todo, title: `To Do: ${todo}` },
+                      {
+                        value: inProgress,
+                        color: BUCKET_COLORS.in_progress,
+                        title: `In Progress: ${inProgress}`,
+                      },
+                      { value: done, color: BUCKET_COLORS.done, title: `Done: ${done}` },
+                      ...(declined > 0
+                        ? [
+                            {
+                              value: declined,
+                              color: BUCKET_COLORS.declined,
+                              title: `Declined: ${declined}`,
+                            },
+                          ]
+                        : []),
+                    ],
+                  },
+                ]}
+              />
+              <Legend
+                items={[
+                  { label: BUCKET_LABELS.todo, value: todo, color: BUCKET_COLORS.todo },
+                  {
+                    label: BUCKET_LABELS.in_progress,
+                    value: inProgress,
+                    color: BUCKET_COLORS.in_progress,
+                  },
+                  { label: BUCKET_LABELS.done, value: done, color: BUCKET_COLORS.done },
+                  ...(declined > 0
+                    ? [
+                        {
+                          label: BUCKET_LABELS.declined,
+                          value: declined,
+                          color: BUCKET_COLORS.declined,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---- Full issue list ---- */}
+      <div className="panel">
+        <div className="panel-header">
+          <h2>My Issues</h2>
+          <span className="panel-hint">
+            {isOpen ? 'Open' : 'All'} issues assigned to you{rangeHint} — click to open in Jira
+          </span>
+        </div>
+        {loadingData && !data ? (
+          <div className="page-loading">Loading your issues…</div>
+        ) : issues.length === 0 ? (
+          <div className="empty">
+            {isOpen ? 'No open issues assigned to you.' : 'No issues in this range.'}
+          </div>
+        ) : (
+          <div className="modal-issue-list">
+            {issues.map((issue) => (
+              <a
+                className="modal-issue"
+                href={issue.url}
+                target="_blank"
+                rel="noreferrer"
+                key={issue.id}
+              >
+                <TypeBadge type={issue.type} />
+                <span className="modal-issue-key">{issue.key}</span>
+                <span className="modal-issue-title">{issue.title}</span>
+                <span className="modal-issue-right">
+                  {issue.statusName && (
+                    <span className="modal-issue-status">● {issue.statusName}</span>
+                  )}
+                  <PriorityBadge priority={issue.priority} />
+                  <StatusBadge status={issue.status} />
+                  {issue.updated && (
+                    <span className="modal-issue-updated">{formatDate(issue.updated)}</span>
+                  )}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

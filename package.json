@@ -1,0 +1,27 @@
+{
+  "name": "team-board-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Track teammate project boards, tasks, and bugs with a live dashboard.",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:client": "npm --workspace client run dev",
+    "build": "npm --workspace client run build",
+    "start": "npm --workspace server run start",
+    "seed": "npm --workspace server run seed",
+    "test": "tsx test/smoke.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.23.16"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}
