@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import * as db from './db.js';
 import * as jira from './jira.js';
-import * as team from './team.js';
 import { credsMiddleware } from './requestCreds.js';
+import { teamMiddleware, getTeam } from './requestTeam.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -17,6 +17,9 @@ app.use(express.json());
 // Capture per-request Jira credentials (X-Jira-* headers from the browser's
 // localStorage) into AsyncLocalStorage. Falls back to .env when absent.
 app.use(credsMiddleware);
+// Capture the requesting visitor's team (X-Team-Members header, base64 JSON
+// from the browser's localStorage). The server stores no team of its own.
+app.use(teamMiddleware);
 
 // ---- Helpers ----
 const ok = (res, data, status = 200) => res.status(status).json(data);
@@ -36,26 +39,6 @@ function parseRangeQuery(q = {}) {
     }
   }
   return { days: q.days, from, to };
-}
-
-// ---- Team cache warming ----
-// Fire-and-forget: builds the per-team stats + team-board caches in the
-// background so the first page load after a (re)start or team change is fast.
-// The dashboard counts the logged-in user too, so warm the me=1 variants.
-function warmTeamCaches() {
-  const t = team.listTeam();
-  jira.getTeamStats(t, 'all', 0, { includeMe: true }).catch(() => {});
-  jira.getTeamStats(t, 'open', 0, { includeMe: true }).catch(() => {});
-  jira.getTeamBoards(t, { includeMe: true }).catch(() => {});
-  jira.getTeamWorklogs(t, { days: 30 }, { includeMe: true }).catch(() => {});
-  // The Work Log calendar opens on the current month — warm that window too
-  // so the first calendar click is instant.
-  const now = new Date();
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  jira
-    .getTeamWorklogs(t, { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}` }, { includeMe: true })
-    .catch(() => {});
 }
 
 // ---- Health ----
@@ -347,7 +330,7 @@ app.get('/api/jira/team-insights', async (req, res) => {
   try {
     ok(
       res,
-      await jira.getTeamInsights(team.listTeam(), {
+      await jira.getTeamInsights(getTeam(), {
         includeMe: true,
         completedDays: Math.min(90, Math.max(1, parseInt(req.query.completedDays, 10) || 14)),
         dueSoonDays: Math.min(60, Math.max(1, parseInt(req.query.dueSoonDays, 10) || 7)),
@@ -376,7 +359,7 @@ app.get('/api/jira/team-worklogs', async (req, res) => {
     const limit = Math.min(1000, Math.max(10, parseInt(req.query.limit, 10) || 400));
     ok(
       res,
-      await jira.getTeamWorklogs(team.listTeam(), range, {
+      await jira.getTeamWorklogs(getTeam(), range, {
         includeMe: req.query.me === '1',
         maxEntries: limit,
       })
@@ -387,10 +370,23 @@ app.get('/api/jira/team-worklogs', async (req, res) => {
 });
 
 // ============================================================================
-// MY TEAM (user-selected Jira teammates)
+// MY TEAM (per-browser — stored in each visitor's localStorage)
 // ============================================================================
 
-app.get('/api/team', (_req, res) => ok(res, team.listTeam()));
+// LEGACY one-time migration: browsers that used the app before the team moved
+// to localStorage fetch this once and adopt the result. The server no longer
+// keeps a team; on deployments this file does not exist → empty list.
+const LEGACY_TEAM_FILE = path.join(__dirname, 'data', 'team.json');
+app.get('/api/team', (_req, res) => {
+  let list = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(LEGACY_TEAM_FILE, 'utf8'));
+    if (Array.isArray(parsed)) list = parsed;
+  } catch {
+    /* no legacy file — empty team */
+  }
+  ok(res, list);
+});
 
 // Per-member stats across all projects (assignee-based — same source as the
 // personal report modal). scope=all includes done/ready-for-test bugs.
@@ -403,7 +399,7 @@ app.get('/api/team/stats', async (req, res) => {
     const scope = req.query.scope === 'open' ? 'open' : 'all';
     const range = parseRangeQuery(req.query);
     const includeMe = req.query.me === '1';
-    ok(res, await jira.getTeamStats(team.listTeam(), scope, range, { includeMe }));
+    ok(res, await jira.getTeamStats(getTeam(), scope, range, { includeMe }));
   } catch (err) {
     bad(res, err.message, err.statusCode || 500);
   }
@@ -413,25 +409,10 @@ app.get('/api/team/stats', async (req, res) => {
 // me=1: also include the logged-in user's open work.
 app.get('/api/team/boards', async (req, res) => {
   try {
-    ok(res, await jira.getTeamBoards(team.listTeam(), { includeMe: req.query.me === '1' }));
+    ok(res, await jira.getTeamBoards(getTeam(), { includeMe: req.query.me === '1' }));
   } catch (err) {
     bad(res, err.message, err.statusCode || 500);
   }
-});
-
-app.post('/api/team', (req, res) => {
-  const { accountId, name, email, avatarUrl } = req.body || {};
-  if (!accountId) return bad(res, 'accountId is required');
-  const member = team.addTeamMember({ accountId, name, email, avatarUrl });
-  warmTeamCaches(); // background warm so the next page load is instant
-  ok(res, member, 201);
-});
-
-app.delete('/api/team/:accountId', (req, res) => {
-  const deleted = team.removeTeamMember(req.params.accountId);
-  if (!deleted) return bad(res, 'Team member not found', 404);
-  warmTeamCaches();
-  ok(res, { deleted: true });
 });
 
 // ---- Serve built frontend (production) ----
@@ -460,7 +441,4 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`✅ API server running at http://localhost:${PORT}`);
-  // Pre-warm team caches in the background so the first dashboard load
-  // doesn't pay the (slow) cold-cache rebuild cost.
-  setTimeout(warmTeamCaches, 1500);
 });

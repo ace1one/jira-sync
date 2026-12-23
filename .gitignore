@@ -2,6 +2,7 @@ node_modules/
 client/dist/
 server/data/data.json
 server/data/*.tmp
+server/data/team.json
 .npm-cache/
 *.log
 .DS_Store

@@ -9,6 +9,7 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -62,6 +63,22 @@ dom.window.localStorage.setItem(
   LS_KEY,
   JSON.stringify({ baseUrl: TEST_CREDS.baseUrl, email: TEST_CREDS.email, token: TEST_CREDS.token })
 );
+// Seed the team the same way. The team used to live server-side in
+// server/data/team.json; it may still exist on the dev machine (one-time
+// migration source). No file → the test runs with an empty team.
+const { LS_KEY: TEAM_LS_KEY } = await import('../client/src/teamStore.js');
+let TEST_TEAM = [];
+try {
+  const raw = fs.readFileSync(path.join(__dirname, '..', 'server', 'data', 'team.json'), 'utf8');
+  const parsed = JSON.parse(raw);
+  if (Array.isArray(parsed)) TEST_TEAM = parsed;
+} catch {
+  /* no legacy team file */
+}
+dom.window.localStorage.setItem(TEAM_LS_KEY, JSON.stringify(TEST_TEAM));
+const TEST_TEAM_HEADERS = {
+  'X-Team-Members': Buffer.from(JSON.stringify(TEST_TEAM), 'utf8').toString('base64'),
+};
 Object.defineProperty(globalThis, 'navigator', {
   value: dom.window.navigator,
   configurable: true,
@@ -85,7 +102,7 @@ function check(name, cond) {
 
 // Warm the server-side caches first so route renders are fast and
 // deterministic (a cold cache can take ~30-60s to rebuild on big Jira sites).
-// Headers carry the test credentials — the server has no other source.
+// Headers carry the test credentials + team — the server has no other source.
 console.log('Warming server caches…');
 for (const path of [
   '/api/jira/status',
@@ -96,7 +113,7 @@ for (const path of [
   '/api/jira/team-worklogs?days=30&me=1',
 ]) {
   try {
-    await realFetch(BASE + path, { headers: TEST_HEADERS });
+    await realFetch(BASE + path, { headers: { ...TEST_HEADERS, ...TEST_TEAM_HEADERS } });
     console.log('  warmed', path);
   } catch {
     console.log('  (could not warm', path + ')');

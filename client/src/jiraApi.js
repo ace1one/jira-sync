@@ -1,11 +1,12 @@
 import { rangeQuery } from './utils.js';
 import { credsHeaders } from './credentials.js';
+import { teamHeader } from './teamStore.js';
 
 const BASE = '/api/jira';
 
-async function request(path, options = {}) {
+async function request(path, options = {}, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...credsHeaders() },
+    headers: { 'Content-Type': 'application/json', ...credsHeaders(), ...extraHeaders },
     ...options,
   });
   const data = await res.json().catch(() => null);
@@ -41,7 +42,7 @@ export const jiraApi = {
   // Home-page team insights: recently completed, overdue, due-soon.
   teamInsights: (params = {}) => {
     const q = new URLSearchParams(params).toString();
-    return request(`/team-insights${q ? `?${q}` : ''}`);
+    return request(`/team-insights${q ? `?${q}` : ''}`, {}, teamHeader());
   },
   // Team work logs: time entries on team tickets (who, which ticket, how
   // much, comment). range defaults to the last 30 days.
@@ -49,6 +50,6 @@ export const jiraApi = {
     const p = new URLSearchParams(rangeQuery(range));
     if (opts.me) p.set('me', '1');
     if (opts.limit) p.set('limit', String(opts.limit));
-    return request(`/team-worklogs?${p}`);
+    return request(`/team-worklogs?${p}`, {}, teamHeader());
   },
 };

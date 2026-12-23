@@ -1,11 +1,19 @@
 import { rangeQuery } from './utils.js';
 import { credsHeaders } from './credentials.js';
+import {
+  getTeam,
+  setTeam,
+  isInitialized,
+  addMember,
+  removeMember,
+  teamHeader,
+} from './teamStore.js';
 
 const BASE = '/api';
 
-async function request(path, options = {}) {
+async function request(path, options = {}, extraHeaders = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...credsHeaders() },
+    headers: { 'Content-Type': 'application/json', ...credsHeaders(), ...extraHeaders },
     ...options,
   });
   const data = await res.json().catch(() => null);
@@ -16,9 +24,21 @@ async function request(path, options = {}) {
 }
 
 export const teamApi = {
-  list: () => request('/team'),
-  add: (member) => request('/team', { method: 'POST', body: JSON.stringify(member) }),
-  remove: (accountId) => request(`/team/${encodeURIComponent(accountId)}`, { method: 'DELETE' }),
+  // The team lives in THIS browser's localStorage. First ever load migrates
+  // from the old server-side team.json (GET /api/team) when one still exists;
+  // deployments without that file simply start with an empty team.
+  list: async () => {
+    if (isInitialized()) return getTeam();
+    try {
+      const legacy = await request('/team');
+      return setTeam(Array.isArray(legacy) ? legacy : []);
+    } catch {
+      return setTeam([]);
+    }
+  },
+  add: async (member) => addMember(member),
+  remove: async (accountId) => removeMember(accountId),
+  // User search still runs on the server (it proxies the Jira directory).
   searchUsers: (q) => request(`/jira/users/search?q=${encodeURIComponent(q)}`),
   // Per-member stats across all projects (assignee-based — matches the
   // personal report modal). scope: 'all' (default) | 'open'.
@@ -26,9 +46,14 @@ export const teamApi = {
   // opts.me: also include the logged-in Jira user (badged "you" by the client).
   stats: (scope = 'all', range = {}, opts = {}) => {
     const q = rangeQuery(range);
-    return request(`/team/stats?scope=${scope}&${q}${opts.me ? '&me=1' : ''}`);
+    return request(
+      `/team/stats?scope=${scope}&${q}${opts.me ? '&me=1' : ''}`,
+      {},
+      teamHeader()
+    );
   },
   // Boards where team members have open work. opts.me: include the
   // logged-in user's open work too.
-  teamBoards: (opts = {}) => request(`/team/boards${opts.me ? '?me=1' : ''}`),
+  teamBoards: (opts = {}) =>
+    request(`/team/boards${opts.me ? '?me=1' : ''}`, {}, teamHeader()),
 };

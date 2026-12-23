@@ -12,7 +12,7 @@ Built with **React (Vite)** + **Node.js (Express)**. The Express backend proxies
 
 - **🏠 Home** — one scrollable page with everything: your open work, **"what each teammate is doing"**, **overdue & due-soon** items, **recently finished** work, and the **recent activity** log. Best for a daily glance.
 - **🙋 My Work** — your OWN Jira report as its own page (sidebar → *My Work*): your stats, charts, every issue and CSV export — no need to add yourself to the team.
-- **👥 Team** — **you + your team's** totals, charts, per-person report cards (grid or table view — click for the **wide personal report modal**), and CSV exports. The **👥 member multi-select** narrows the whole page (cards, charts, totals, CSV) to the teammates you tick. The teammate setup panel lives here too: add teammates by searching your Jira directory (saved server-side, survives restarts).
+- **👥 Team** — **you + your team's** totals, charts, per-person report cards (grid or table view — click for the **wide personal report modal**), and CSV exports. The **👥 member multi-select** narrows the whole page (cards, charts, totals, CSV) to the teammates you tick. The teammate setup panel lives here too: add teammates by searching your Jira directory (saved **in your browser's localStorage** — your team, your device; the server keeps no team).
 - **🕒 Work Log** — a separate page for the team's Jira time entries, built to be read at a glance. **Calendar is the default view**: a month heat grid of hours per day with a big month total, plus an **"Hours by group (project)"** breakdown showing where the time went. Two filters — **members** (the shared 👥 multi-select, default: everyone) and **group** (one project or all, e.g. XP · XPI · BTE). Also: **List** (who logged what on which ticket, with comments, plus a group column) and **Summary** (totals per teammate + per group). Date-range filters for List/Summary (default: last 30 days; the calendar navigates month by month).
 - **🔍 Browse** — board browser (column by column, with avatars) + a full **Tasks & Bugs** search with type/status/priority filters. Limited to your team's boards, "My team only" on by default. Read-only — click any issue to open it in Jira.
 - **📊 Charts** — dependency-free SVG **donut** (bugs by status) and **bar charts** (open workload per teammate; bugs per teammate split by To Do / In Progress / Done). Also inside each personal report.
@@ -94,14 +94,14 @@ On first open, the **Connect Jira** drawer appears on the right: enter your site
 
 One Node service hosts everything here: Express serves the **built React app** *and* the **Jira proxy API**, so a single free Render web service is all you need.
 
-1. Push this folder to a **GitHub repo** — keep it **private**: `server/data/team.json` contains teammate names/emails.
+1. Push this folder to a **GitHub repo** — keeping it **private** is still a good idea for a personal project, but note the repo contains **no team data and no credentials** (the team lives in each browser's localStorage).
 2. On [render.com](https://render.com) → **New → Web Service** → connect the repo. The included [`render.yaml`](render.yaml) blueprint pre-fills the rest (or set manually):
    - **Build command:** `npm install && npm run build`
    - **Start command:** `npm start`
 3. **No environment variables needed** — Jira credentials are entered in the app on first visit and stay in each visitor's browser.
 4. Deploy → open your `https://….onrender.com` URL. Deep links (`/work-log`, `/team`, …) work — Express has the SPA fallback.
 
-**Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the disk is **ephemeral**, so teammates added *in the deployed app* are lost on the next deploy (the committed `team.json` ships with every deploy). Your Jira token is **not** on the server — each visitor must enter their own credentials in the drawer, so a public URL no longer exposes your Jira through your token.
+**Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the server disk is **ephemeral** — which is fine, because nothing is stored there: your Jira credentials *and* your team list live in **your browser's localStorage**, so they survive every deploy/restart. Each visitor connects their own Jira account in the drawer and manages their own team, so a public URL exposes neither your token nor your teammates.
 
 > **Why not Netlify/Vercel?** They host the frontend fine, but the backend needs an always-on Node process: the work-log endpoint fans out to Jira and can take longer than their function timeouts (10–26 s) on a cold cache, and the team store would need a database/Blob replacement. If you ever want static-only hosting, the API would have to move to a separate service anyway.
 
@@ -123,7 +123,7 @@ jira-report/
 │   ├── index.js          # Express routes (local + /api/jira/*)
 │   ├── jira.js           # Jira REST client, normalizers, aggregation
 │   ├── requestCreds.js   # per-request credentials (X-Jira-* headers → AsyncLocalStorage)
-│   ├── team.js           # Team member store (server/data/team.json)
+│   ├── requestTeam.js    # per-request team (X-Team-Members header → AsyncLocalStorage)
 │   ├── db.js             # local JSON store (fallback)
 │   └── seed.js           # sample local data
 ├── client/
@@ -132,6 +132,8 @@ jira-report/
 │   │   ├── jiraApi.js    # Jira endpoint client
 │   │   ├── teamApi.js    # Team endpoint client
 │   │   ├── credentials.js # localStorage credential store + X-Jira-* header injection
+│   │   ├── credentials.js # localStorage credential store + X-Jira-* header injection
+│   │   ├── teamStore.js  # localStorage team store + X-Team-Members header
 │   │   ├── components/   # Layout, ConnectBanner, SettingsDrawer, AddMemberModal, UserReportModal, …
 │   │   └── pages/        # Home, MyReport, MyTeam (Team), Browse
 │   └── vite.config.js    # dev proxy → :4000
@@ -177,11 +179,14 @@ jira-report/
 ### Team
 | Method | Endpoint                | Description                                  |
 | ------ | ----------------------- | -------------------------------------------- |
-| GET    | `/api/team`             | List saved team members                      |
+| GET    | `/api/team`             | **Legacy** one-time migration seed (old server-side team.json); empty on deployments |
 | GET    | `/api/team/stats?scope=&days=&from=&to=&me=` | Per-member stats across all projects (tasks + bugs with status breakdown; `all`\|`open`, optional date range, `me=1` includes the logged-in user) |
 | GET    | `/api/team/boards?me=`  | Boards where team members have open work ("my assigned boards"; `me=1` includes you) |
-| POST   | `/api/team`             | Add a member (`accountId`, name, email, …)   |
-| DELETE | `/api/team/:accountId`  | Remove a member                              |
+
+> Team membership is managed **client-side** (localStorage via `teamStore.js`) —
+> there are no add/remove endpoints anymore. Team-dependent endpoints
+> (`/api/team/stats`, `/api/team/boards`, `/api/jira/team-*`) read the caller's
+> team from the `X-Team-Members` header (base64 JSON) the client attaches.
 
 ### Local (fallback data layer)
 The original local CRUD API (`/api/teammates`, `/api/boards`, `/api/tasks`, `/api/stats`) and JSON store (`server/db.js`) are still present as a fallback, though the UI is now Jira-centric.
@@ -191,6 +196,7 @@ The original local CRUD API (`/api/teammates`, `/api/boards`, `/api/tasks`, `/ap
 - The API token you enter lives **only in your browser's localStorage** and is sent to this app's own server (over HTTPS) as a header on each request; the server proxies Jira but **never stores the token on disk** and never logs it.
 - Caveat of localStorage: anyone with access to your browser profile / an XSS on the page could read it — treat the token like a password. ("Remove saved credentials" in the drawer wipes it; revoking at Atlassian kills it everywhere.)
 - The server reads no credentials from the environment. A git-ignored `.env` exists only for the smoke test — never commit it.
+- **No team data on the server or in the repo** — each visitor's team lives in their own browser's localStorage and travels with the `X-Team-Members` header; the server keeps nothing on disk.
 - You can revoke the token anytime at the Atlassian security page and create a new one.
 - The token inherits **your** Jira permissions — the app can only see what you can see.
 
