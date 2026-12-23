@@ -111,8 +111,10 @@ export default function StandupCard() {
           <div className="bd-chips standup-chips">
             {BUCKETS.filter((b) => totals[b.id] > 0).map((b) => (
               <span key={b.id} className={`bd-chip ${b.chip}`}>
-                <i className={`fa-solid ${b.icon}`} aria-hidden="true" /> {totals[b.id]}{' '}
-                {b.label.toLowerCase()}
+                <i className={`fa-solid ${b.icon}`} aria-hidden="true" />
+                <span>
+                  {totals[b.id]} {b.label.toLowerCase()}
+                </span>
               </span>
             ))}
             {data.truncated && (
