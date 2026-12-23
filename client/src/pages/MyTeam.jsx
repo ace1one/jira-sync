@@ -304,7 +304,7 @@ export default function MyTeam() {
 
                 <div className="panel chart-card">
                   <div className="panel-header">
-                    <h2><i className="fa-solid fa-chart-bar" aria-hidden="true" /> Work per teammate</h2>
+                    <h2><i className="fa-solid fa-chart-bar" aria-hidden="true" /> Workload</h2>
                     <span className="panel-hint">
                       tasks + bugs, split by To Do / In Progress / Done / Declined
                     </span>
