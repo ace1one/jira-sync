@@ -3418,6 +3418,16 @@ tr.row-me:hover td {
   margin-bottom: 26px;
 }
 
+/* Standup card body: the panel header insets its content 22px from the
+   card's side borders — the body (chips, per-person counts, group lists)
+   must not sit flush against those borders. Every body state is a direct
+   child of the card (React fragments add no DOM nodes), so one rule
+   covers chips, member rows, issue groups, the quiet/loading/error states. */
+.standup-card > :not(.panel-header) {
+  padding-left: 22px;
+  padding-right: 22px;
+}
+
 .standup-header {
   gap: 12px;
   flex-wrap: wrap;
@@ -3450,7 +3460,7 @@ tr.row-me:hover td {
 }
 
 .standup-chips {
-  margin: 4px 0 14px;
+  margin: 14px 0 14px;
 }
 
 .standup-truncated {
