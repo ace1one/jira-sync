@@ -524,6 +524,7 @@ export default function MyTeam() {
                       <th className="num" title="Declined — all tickets (tasks + bugs)">Declined</th>
                       <th className="num" title="Bugs only"><i className="fa-solid fa-bug" aria-hidden="true" /> Bugs</th>
                       <th>Status Breakdown</th>
+                      <th className="row-remove-col" title="Remove from team" />
                     </tr>
                   </thead>
                   <tbody>
@@ -588,6 +589,18 @@ export default function MyTeam() {
                               )}
                             </div>
                           </td>
+                          <td className="row-remove">
+                            <button
+                              className="icon-btn danger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemove(m);
+                              }}
+                              title={`Remove ${m.name} from team`}
+                            >
+                              <i className="fa-solid fa-trash-can" aria-hidden="true" />
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -617,6 +630,7 @@ export default function MyTeam() {
                       <td className="num">
                         <strong>{allBugs}</strong>
                       </td>
+                      <td />
                       <td />
                     </tr>
                   </tfoot>

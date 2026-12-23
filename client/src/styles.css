@@ -2576,12 +2576,21 @@ body {
 }
 
 .team-card-remove {
-  opacity: 0;
+  opacity: 0.55;
   transition: opacity 0.15s ease;
 }
 
 .team-card:hover .team-card-remove {
   opacity: 1;
+}
+
+/* Table view: remove button in its own trailing column. */
+.row-remove-col {
+  width: 44px;
+}
+
+.row-remove {
+  text-align: center;
 }
 
 .team-card-name {
