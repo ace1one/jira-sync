@@ -60,10 +60,7 @@ export default function AddMemberModal({ open, onClose }) {
     try {
       await addMember({ accountId: u.accountId, name: u.name, email: u.email, avatarUrl: u.avatarUrl });
       setAddedIds((prev) => new Set(prev).add(u.accountId));
-      // Clear the search right away so the next teammate can be typed
-      // without backspacing through the previous name.
-      setQuery('');
-      setResults([]);
+      // The query is intentionally kept — the user clears it with the × button.
     } catch (err) {
       setError(err.message);
     }
