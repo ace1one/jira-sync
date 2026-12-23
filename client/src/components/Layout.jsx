@@ -57,7 +57,7 @@ const groups = [
 ];
 
 export default function Layout({ children }) {
-  const { status } = useJira();
+  const { status, openSettings } = useJira();
   const connected = status?.connected;
 
   return (
@@ -71,10 +71,16 @@ export default function Layout({ children }) {
           </div>
         </div>
 
-        <div className={`conn-pill ${connected ? 'on' : 'off'}`}>
+        <button
+          type="button"
+          className={`conn-pill conn-pill-btn ${connected ? 'on' : 'off'}`}
+          onClick={openSettings}
+          title="Jira connection settings"
+        >
           <span className="conn-pill-dot" />
           {connected ? 'Jira connected' : status?.configured ? 'Not connected' : 'Jira not set up'}
-        </div>
+          <i className="fa-solid fa-gear conn-pill-gear" aria-hidden="true" />
+        </button>
 
         <nav className="nav">
           {groups.map((g) => (

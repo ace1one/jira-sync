@@ -1,10 +1,11 @@
 import { rangeQuery } from './utils.js';
+import { credsHeaders } from './credentials.js';
 
 const BASE = '/api/jira';
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...credsHeaders() },
     ...options,
   });
   const data = await res.json().catch(() => null);

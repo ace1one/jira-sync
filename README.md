@@ -2,7 +2,7 @@
 
 A full-stack web app that connects to your **real Jira Cloud** site and shows your teammates' **project boards**, **task counts**, and **bug counts** at a glance — straight from the Jira REST API.
 
-Built with **React (Vite)** + **Node.js (Express)**. The Express backend proxies Jira and keeps your credentials **server-side only** (they never reach the browser).
+Built with **React (Vite)** + **Node.js (Express)**. The Express backend proxies Jira; your credentials are entered **once in the app** (first-run drawer), kept **in your browser's localStorage**, and never stored in the repo or on the server.
 
 ---
 
@@ -51,13 +51,15 @@ On a real company instance (50 boards, **22,000+ issues**), naively loading ever
 ## 🔌 How the connection works
 
 ```
-Browser  ──►  Express backend  ──►  Jira REST API
-             (holds your token,        (f1softinternational
-              caches responses)         .atlassian.net)
+Browser ──(X-Jira-* headers)──►  Express backend  ──►  Jira REST API
+(localStorage: site URL,         (proxies + caches        (f1softinternational
+ email, API token)                responses)                .atlassian.net)
 ```
 
-- The backend authenticates with **Basic auth** (your email + an **API token**).
-- Credentials live in a git-ignored `.env` file and are **never** sent to the frontend.
+- On the **first visit** a settings drawer slides in from the right: enter your Jira site URL, email, and API token — they're saved to **localStorage** and sent to the backend as headers on every request.
+- The backend authenticates to Jira with **Basic auth** (email + API token) and caches responses per account; it never writes your token to disk.
+- Reopen the drawer any time via the **connection pill** at the top of the sidebar (or "Open Jira settings").
+- For local dev/scripts only, a git-ignored `.env` (`JIRA_BASE_URL` / `JIRA_EMAIL` / `JIRA_API_TOKEN`) works as a **fallback** when no browser credentials are present.
 - Responses are cached for ~60s to respect Jira rate limits; use **↻ Refresh** to force a reload.
 
 ## 🔑 Setup
@@ -66,22 +68,12 @@ Browser  ──►  Express backend  ──►  Jira REST API
 1. Go to **https://id.atlassian.com/manage-profile/security/api-tokens**.
 2. Click **Create API token**, label it (e.g. `jira-board-tracker`), and **copy it** (shown once).
 
-### 2. Install & configure
+### 2. Install & run
 ```bash
 npm install
-
-# create your env file from the template
-cp .env.example .env
 ```
 
-Edit `.env`:
-```env
-JIRA_BASE_URL=https://f1softinternational.atlassian.net
-JIRA_EMAIL=you@your-company.com
-JIRA_API_TOKEN=paste_your_token_here
-```
-
-### 3. Run it
+### 3. Connect in the app
 
 **Development** (hot reload — Vite on `:5173`, API on `:4000`):
 ```bash
@@ -96,18 +88,20 @@ npm start
 ```
 Open **http://localhost:4000**.
 
+On first open, the **Connect Jira** drawer appears on the right: enter your site URL, Atlassian email, and the API token from step 1, then **Test & save**. That's it — no `.env` needed. (Optional: `cp .env.example .env` and fill it in for a server-side fallback used by scripts/tests.)
+
 ## 🚀 Deploy (free — Render)
 
 One Node service hosts everything here: Express serves the **built React app** *and* the **Jira proxy API**, so a single free Render web service is all you need.
 
-1. Push this folder to a **GitHub repo** (private is fine — it contains teammate emails in `server/data/team.json`).
+1. Push this folder to a **GitHub repo** — keep it **private**: `server/data/team.json` contains teammate names/emails.
 2. On [render.com](https://render.com) → **New → Web Service** → connect the repo. The included [`render.yaml`](render.yaml) blueprint pre-fills the rest (or set manually):
    - **Build command:** `npm install && npm run build`
    - **Start command:** `npm start`
-3. Add the environment variables (same values as your local `.env`): `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`.
+3. **No environment variables needed** — Jira credentials are entered in the app on first visit and stay in each visitor's browser.
 4. Deploy → open your `https://….onrender.com` URL. Deep links (`/work-log`, `/team`, …) work — Express has the SPA fallback.
 
-**Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the disk is **ephemeral**, so teammates added *in the deployed app* are lost on the next deploy (the committed `team.json` ships with every deploy). The URL is public — anyone with it can view your team's Jira through the token (read-only); add a password gate if that matters.
+**Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the disk is **ephemeral**, so teammates added *in the deployed app* are lost on the next deploy (the committed `team.json` ships with every deploy). Your Jira token is **not** on the server — each visitor must enter their own credentials in the drawer, so a public URL no longer exposes your Jira through your token.
 
 > **Why not Netlify/Vercel?** They host the frontend fine, but the backend needs an always-on Node process: the work-log endpoint fans out to Jira and can take longer than their function timeouts (10–26 s) on a cold cache, and the team store would need a database/Blob replacement. If you ever want static-only hosting, the API would have to move to a separate service anyway.
 
@@ -124,10 +118,11 @@ npm test
 ```
 jira-report/
 ├── package.json          # root scripts + npm workspaces
-├── .env.example          # copy to .env and fill in
+├── .env.example          # OPTIONAL server-side fallback (credentials are normally entered in the app)
 ├── server/
 │   ├── index.js          # Express routes (local + /api/jira/*)
 │   ├── jira.js           # Jira REST client, normalizers, aggregation
+│   ├── requestCreds.js   # per-request credentials (X-Jira-* headers → AsyncLocalStorage)
 │   ├── team.js           # Team member store (server/data/team.json)
 │   ├── db.js             # local JSON store (fallback)
 │   └── seed.js           # sample local data
@@ -136,13 +131,20 @@ jira-report/
 │   │   ├── App.jsx       # routes + Jira connection context
 │   │   ├── jiraApi.js    # Jira endpoint client
 │   │   ├── teamApi.js    # Team endpoint client
-│   │   ├── components/   # Layout, ConnectBanner, AddMemberModal, UserReportModal, …
+│   │   ├── credentials.js # localStorage credential store + X-Jira-* header injection
+│   │   ├── components/   # Layout, ConnectBanner, SettingsDrawer, AddMemberModal, UserReportModal, …
 │   │   └── pages/        # Home, MyReport, MyTeam (Team), Browse
 │   └── vite.config.js    # dev proxy → :4000
 └── test/smoke.mjs        # jsdom runtime smoke test
 ```
 
 ## 🔌 Backend API
+
+> Every `/api/jira/*` and `/api/team/*` call may carry the visitor's credentials as
+> `X-Jira-Base-Url` / `X-Jira-Email` / `X-Jira-Api-Token` headers (the client does
+> this automatically from localStorage). Without headers the server falls back to
+> `.env`, and without either it reports `configured: false` (the app shows the
+> connect drawer).
 
 ### Jira (read-only)
 | Method | Endpoint                    | Description                                  |
@@ -169,7 +171,8 @@ jira-report/
 > (custom wins over `days`; malformed dates return `400`).
 >
 > **`me=1` on `/api/team/stats` and `/api/team/boards`:** also include the logged-in
-> Jira user (the `.env` account) — Home and Team use this so they always count you too.
+> Jira user (the account entered in the app's connection drawer) — Home and Team
+> use this so they always count you too.
 
 ### Team
 | Method | Endpoint                | Description                                  |
@@ -185,13 +188,14 @@ The original local CRUD API (`/api/teammates`, `/api/boards`, `/api/tasks`, `/ap
 
 ## 🔒 Security notes
 
-- The API token is stored **only** in `server`-side `.env` (git-ignored) and never exposed to the browser or logged.
-- `.env` is listed in `.gitignore`. Never commit it.
+- The API token you enter lives **only in your browser's localStorage** and is sent to this app's own server (over HTTPS) as a header on each request; the server proxies Jira but **never stores the token on disk** and never logs it.
+- Caveat of localStorage: anyone with access to your browser profile / an XSS on the page could read it — treat the token like a password. ("Remove saved credentials" in the drawer wipes it; revoking at Atlassian kills it everywhere.)
+- Optional `.env` fallback (local dev/scripts) is git-ignored. Never commit it.
 - You can revoke the token anytime at the Atlassian security page and create a new one.
 - The token inherits **your** Jira permissions — the app can only see what you can see.
 
 ## 🩹 Troubleshooting
 
-- **"Jira authentication failed"** → check `JIRA_EMAIL` matches the account that owns the token, and the token isn't revoked.
-- **"Not configured"** → make sure `.env` exists (copied from `.env.example`) and the server was restarted after adding it.
+- **"Jira authentication failed"** → open the settings drawer and check the email matches the account that owns the token, and the token isn't revoked.
+- **"Not configured" / "Jira not set up"** → click the connection pill in the sidebar (or "Open Jira settings") and save your credentials. On a fresh server with no `.env`, every visitor enters their own.
 - **Empty boards/issues** → your account may not have access to any boards, or boards may have no issues. Try the Jira search endpoint or check permissions in Jira.

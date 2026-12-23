@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getCredentials, isConfigured, credsFingerprint } from './requestCreds.js';
 
 // Load .env from the PROJECT ROOT (one level up from server/), regardless of
 // the process working directory.
@@ -9,57 +10,58 @@ dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 // ---------------------------------------------------------------------------
 // Jira Cloud REST client + normalizers.
-// Credentials come from environment variables (never exposed to the browser):
-//   JIRA_BASE_URL  e.g. https://your-company.atlassian.net
-//   JIRA_EMAIL     your Atlassian account email
-//   JIRA_API_TOKEN API token created at https://id.atlassian.com/manage-profile/security/api-tokens
+// Credentials come from the REQUEST (X-Jira-* headers sent by the browser's
+// settings drawer, stored in localStorage) — see requestCreds.js. As a
+// fallback for local dev / scripts, the JIRA_BASE_URL / JIRA_EMAIL /
+// JIRA_API_TOKEN environment variables (.env) are used when no headers are
+// present. The server never stores the credentials on disk.
 // ---------------------------------------------------------------------------
 
-const BASE_URL = (process.env.JIRA_BASE_URL || '').replace(/\/+$/, '');
-const EMAIL = process.env.JIRA_EMAIL || '';
-const API_TOKEN = process.env.JIRA_API_TOKEN || '';
-
-export function isConfigured() {
-  return Boolean(BASE_URL && EMAIL && API_TOKEN);
-}
+export { isConfigured };
 
 export function configStatus() {
+  const c = getCredentials();
   return {
-    configured: isConfigured(),
-    baseUrl: BASE_URL || null,
-    hasEmail: Boolean(EMAIL),
-    hasToken: Boolean(API_TOKEN),
+    configured: Boolean(c),
+    // 'request' = entered in the app (localStorage), 'env' = server .env fallback
+    source: c?.source || null,
+    baseUrl: c?.baseUrl || null,
+    hasEmail: Boolean(c?.email),
+    hasToken: Boolean(c?.token),
   };
 }
 
-function authHeader() {
-  const raw = `${EMAIL}:${API_TOKEN}`;
+function authHeader(creds) {
+  const raw = `${creds.email}:${creds.token}`;
   return `Basic ${Buffer.from(raw, 'utf8').toString('base64')}`;
 }
 
 // --- Simple in-memory cache with TTL ---------------------------------------
+// Keys are automatically prefixed with a credentials fingerprint so different
+// Jira accounts on a shared deployment never see each other's cached data.
 const cache = new Map();
 const inflight = new Map(); // key -> promise (request coalescing)
 const DEFAULT_TTL = 60 * 1000; // 60s
 
 async function cached(key, fn, ttl = DEFAULT_TTL) {
+  const fullKey = `${credsFingerprint()}:${key}`;
   const now = Date.now();
-  const hit = cache.get(key);
+  const hit = cache.get(fullKey);
   if (hit && hit.expires > now) return hit.value;
   // Coalesce concurrent cold requests for the same key into one fetch.
-  if (inflight.has(key)) return inflight.get(key);
+  if (inflight.has(fullKey)) return inflight.get(fullKey);
   const p = fn().then(
     (value) => {
-      cache.set(key, { value, expires: Date.now() + ttl });
-      inflight.delete(key);
+      cache.set(fullKey, { value, expires: Date.now() + ttl });
+      inflight.delete(fullKey);
       return value;
     },
     (err) => {
-      inflight.delete(key);
+      inflight.delete(fullKey);
       throw err;
     }
   );
-  inflight.set(key, p);
+  inflight.set(fullKey, p);
   return p;
 }
 
@@ -70,12 +72,15 @@ export function clearCache() {
 
 // --- Core request ----------------------------------------------------------
 export async function jiraFetch(path, { query = {}, method = 'GET', body } = {}) {
-  if (!isConfigured()) {
-    const err = new Error('Jira is not configured. Set JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN.');
+  const creds = getCredentials();
+  if (!creds) {
+    const err = new Error(
+      'Jira is not configured. Open the settings (gear icon / "Connect Jira") and enter your Jira site URL, email, and API token.'
+    );
     err.statusCode = 503;
     throw err;
   }
-  const url = new URL(`${BASE_URL}${path}`);
+  const url = new URL(`${creds.baseUrl}${path}`);
   for (const [k, v] of Object.entries(query)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
@@ -83,7 +88,7 @@ export async function jiraFetch(path, { query = {}, method = 'GET', body } = {})
   const res = await fetch(url, {
     method,
     headers: {
-      Authorization: authHeader(),
+      Authorization: authHeader(creds),
       Accept: 'application/json',
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
@@ -153,6 +158,7 @@ export function mapPriority(priority) {
 
 export function normalizeIssue(issue, boardId = null) {
   const f = issue.fields || {};
+  const creds = getCredentials();
   const assignee = f.assignee
     ? {
         id: f.assignee.accountId,
@@ -180,12 +186,13 @@ export function normalizeIssue(issue, boardId = null) {
     created: f.created || null,
     updated: f.updated || null,
     resolved: f.resolutiondate || null,
-    url: `${BASE_URL}/browse/${issue.key}`,
+    url: creds ? `${creds.baseUrl}/browse/${issue.key}` : null,
     labels: f.labels || [],
   };
 }
 
 export function normalizeBoard(board) {
+  const creds = getCredentials();
   return {
     id: `jira_board_${board.id}`,
     jiraId: board.id,
@@ -196,7 +203,7 @@ export function normalizeBoard(board) {
     projectType: board.projectType || null,
     projectTypeKey: board.projectTypeKey || null,
     avatarURL: board.avatarURIAbsolute || null,
-    url: `${BASE_URL}/jira/projects`,
+    url: creds ? `${creds.baseUrl}/jira/projects` : null,
   };
 }
 
@@ -452,6 +459,7 @@ export async function getTeamWorklogs(
   return cached(
     key,
     async () => {
+      const creds = getCredentials();
       const idClause = ids.map((id) => `"${id}"`).join(', ');
       const wl = [];
       if (fromIso) wl.push(`worklogDate >= "${toJqlDate(fromIso)}"`);
@@ -488,7 +496,7 @@ export async function getTeamWorklogs(
             entries.push({
               id: w.id,
               issueKey: issue.key,
-              issueUrl: `${BASE_URL}/browse/${issue.key}`,
+              issueUrl: creds ? `${creds.baseUrl}/browse/${issue.key}` : null,
               issueTitle: issue.fields?.summary || '',
               issueType: issue.fields?.issuetype?.name || null,
               issueStatus: issue.fields?.status?.name || null,

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import * as db from './db.js';
 import * as jira from './jira.js';
 import * as team from './team.js';
+import { credsMiddleware } from './requestCreds.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -13,6 +14,9 @@ const PORT = process.env.PORT || 4000;
 
 app.use(cors());
 app.use(express.json());
+// Capture per-request Jira credentials (X-Jira-* headers from the browser's
+// localStorage) into AsyncLocalStorage. Falls back to .env when absent.
+app.use(credsMiddleware);
 
 // ---- Helpers ----
 const ok = (res, data, status = 200) => res.status(status).json(data);
@@ -303,7 +307,7 @@ app.get('/api/jira/user/issues', async (req, res) => {
 });
 
 // My Report: the SAME report for the logged-in Jira user (the person whose
-// API token is configured in .env) — stats + full issue list in one call.
+// credentials are configured in the app settings) — stats + full issue list.
 app.get('/api/jira/my-report', async (req, res) => {
   try {
     const range = parseRangeQuery(req.query);

@@ -1,8 +1,10 @@
+import { credsHeaders } from './credentials.js';
+
 const BASE = '/api';
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...credsHeaders() },
     ...options,
   });
   if (!res.ok) {

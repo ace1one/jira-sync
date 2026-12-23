@@ -1,9 +1,8 @@
 # Render blueprint — one free web service hosts everything:
 # Express serves the built React app (client/dist) AND the Jira proxy API.
+# No environment variables needed: Jira credentials are entered in the app's
+# first-run settings drawer and stored in each visitor's browser localStorage.
 # Docs: https://render.com/docs/blueprint-spec
-#
-# Secrets are NOT stored here — set JIRA_EMAIL / JIRA_API_TOKEN in the
-# Render dashboard (or pass them when creating the service from this file).
 services:
   - type: web
     name: jira-board-tracker
@@ -11,10 +10,3 @@ services:
     plan: free
     buildCommand: npm install && npm run build
     startCommand: npm start
-    envVars:
-      - key: JIRA_BASE_URL
-        sync: false # set in the dashboard, e.g. https://f1softinternational.atlassian.net
-      - key: JIRA_EMAIL
-        sync: false
-      - key: JIRA_API_TOKEN
-        sync: false

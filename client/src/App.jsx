@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import SettingsDrawer from './components/SettingsDrawer.jsx';
 import Home from './pages/Home.jsx';
 import MyReport from './pages/MyReport.jsx';
 import MyTeam from './pages/MyTeam.jsx';
@@ -8,6 +9,7 @@ import Browse from './pages/Browse.jsx';
 import WorkLog from './pages/WorkLog.jsx';
 import { jiraApi } from './jiraApi.js';
 import { teamApi } from './teamApi.js';
+import { hasCredentials } from './credentials.js';
 
 const JiraContext = createContext(null);
 export const useJira = () => useContext(JiraContext);
@@ -28,6 +30,9 @@ export default function App() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [team, setTeam] = useState([]);
+  // First run (nothing in localStorage yet) opens the connection drawer
+  // automatically; it can be reopened any time via the sidebar pill.
+  const [settingsOpen, setSettingsOpen] = useState(() => !hasCredentials());
   // Shared "which teammates am I looking at" filter (Home / Team / Work Log).
   // Default: ALL members. The selection is shared across pages for the
   // session, so picking people once filters every relevant page.
@@ -74,6 +79,16 @@ export default function App() {
     refreshStatus();
   }, [refreshStatus]);
 
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+
+  // After the drawer saves (or removes) credentials: re-check the connection
+  // and make every mounted page refetch its data.
+  const afterCredentialsChange = useCallback(async () => {
+    setSettingsOpen(false);
+    await refreshStatus();
+    window.dispatchEvent(new Event('jira-refresh'));
+  }, [refreshStatus]);
+
   // Load the user's saved team once on mount.
   useEffect(() => {
     teamApi
@@ -97,7 +112,7 @@ export default function App() {
     setTeam((prev) => prev.filter((m) => m.accountId !== accountId));
   }, []);
 
-  const value = { status, loading, refreshStatus };
+  const value = { status, loading, refreshStatus, openSettings };
   const teamValue = { team, addMember, removeMember };
 
   return (
@@ -118,6 +133,12 @@ export default function App() {
               <Route path="*" element={<Home />} />
             </Routes>
           </Layout>
+          <SettingsDrawer
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={afterCredentialsChange}
+            onRemoved={afterCredentialsChange}
+          />
         </MemberFilterContext.Provider>
       </TeamContext.Provider>
     </JiraContext.Provider>
