@@ -50,4 +50,6 @@ export const jiraApi = {
     if (opts.limit) p.set('limit', String(opts.limit));
     return request(`/team-worklogs?${p}`, {}, teamHeader());
   },
+  // Standup: what changed for the team since an ISO timestamp.
+  standup: (sinceIso) => request(`/standup?since=${encodeURIComponent(sinceIso)}`, {}, teamHeader()),
 };

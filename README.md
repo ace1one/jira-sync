@@ -11,6 +11,7 @@ Built with **React (Vite)** + **Node.js (Express)**. The Express backend proxies
 > **Team-first by design.** Everything is scoped to the teammates **you** add on the **Team** page — no company-wide noise. Stats are assignee-based (all projects), so the numbers on cards always match the personal reports. **You are always included** (your row is badged "you").
 
 - **🏠 Home** — one scrollable page with everything: your open work, **"what each teammate is doing"**, **overdue & due-soon** items, **recently finished** work, and the **recent activity** log. Best for a daily glance.
+- **⏱️ Standup card (top of Home)** — **"since your last visit"**: what changed per teammate since the timestamp you last marked as read (kept in your browser's localStorage) — **new**, **finished**, **in-progress (touched)** and **other activity**, with clickable issue links. One JQL call, cached 60 s.
 - **🙋 My Work** — your OWN Jira report as its own page (sidebar → *My Work*): your stats, charts, every issue and CSV export — no need to add yourself to the team.
 - **👥 Team** — **you + your team's** totals, charts, per-person report cards (grid or table view — click for the **wide personal report modal**), and CSV exports. The **👥 member multi-select** narrows the whole page (cards, charts, totals, CSV) to the teammates you tick. The teammate setup panel lives here too: add teammates by searching your Jira directory (saved **in your browser's localStorage** — your team, your device; the server keeps no team).
 - **🕒 Work Log** — a separate page for the team's Jira time entries, built to be read at a glance. **Calendar is the default view**: a month heat grid of hours per day with a big month total, plus an **"Hours by group (project)"** breakdown showing where the time went. Two filters — **members** (the shared 👥 multi-select, default: everyone) and **group** (one project or all, e.g. XP · XPI · BTE). Also: **List** (who logged what on which ticket, with comments, plus a group column) and **Summary** (totals per teammate + per group). Date-range filters for List/Summary (default: last 30 days; the calendar navigates month by month).
@@ -161,6 +162,7 @@ jira-report/
 | GET    | `/api/jira/my-report?scope=` | **My Work**: the logged-in user's own stats + issues (one call) |
 | GET    | `/api/jira/team-insights`  | **Home insights**: recently completed, overdue & due-soon issues for you + team |
 | GET    | `/api/jira/team-worklogs`  | **Team work log**: time entries on team tickets (author, ticket, spent, comment, **project key/name**; `days`/`from`/`to`, `me=1`, `limit`) |
+| GET    | `/api/jira/standup?since=` | **Standup**: changes since an ISO timestamp — `created`/`finished`/`active`/`other` buckets + per-teammate counts (needs the team header; defaults to 24 h) |
 | GET    | `/api/jira/user/issues?accountId=&scope=` | All issues assigned to a user (per-user report) |
 | GET    | `/api/jira/activity?days=&from=&to=` | Recently updated issues (activity log) |
 | GET    | `/api/jira/users/search?q=` | Search Jira users (for adding team members)  |

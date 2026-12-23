@@ -111,6 +111,7 @@ for (const path of [
   '/api/team/stats?scope=all&days=0',
   '/api/team/boards',
   '/api/jira/team-worklogs?days=30&me=1',
+  `/api/jira/standup?since=${encodeURIComponent(new Date(Date.now() - 24 * 3600 * 1000).toISOString())}`,
 ]) {
   try {
     await realFetch(BASE + path, { headers: { ...TEST_HEADERS, ...TEST_TEAM_HEADERS } });
@@ -159,6 +160,7 @@ try {
   // Note: "&" is HTML-escaped to "&amp;" in innerHTML.
   check('Sidebar nav present', home.includes('Home') && home.includes('Browse'));
   check('Brand present', home.includes('Jira Board'));
+  check('Standup card present', home.includes('Since your last visit'));
 
   // The new simple Home overview.
   check('Shows Home header', home.includes('Home'));

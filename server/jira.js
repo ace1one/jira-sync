@@ -750,6 +750,110 @@ export async function getTeamInsights(
 }
 
 /**
+ * Standup / "since last visit" — what changed for the team since `sinceIso`.
+ *
+ * One JQL search (issues updated on/after the DATE part of sinceIso), then an
+ * exact timestamp filter buckets every touched issue into:
+ *   created  — created since the last visit
+ *   finished — resolved since the last visit
+ *   active   — currently in progress (statusCategory in_progress) and touched
+ *   other    — everything else touched (edits, comments, declined, …)
+ *
+ * @param {{ accountId: string }[]} team
+ * @param {{ sinceIso: string, includeMe?: boolean, maxIssues?: number }} [opts]
+ */
+export async function getStandup(team, { sinceIso, includeMe = false, maxIssues = 80 } = {}) {
+  // Guard against a missing/invalid timestamp: fall back to the last 24h.
+  let sinceMs = Date.parse(sinceIso);
+  if (Number.isNaN(sinceMs)) sinceMs = Date.now() - 24 * 60 * 60 * 1000;
+  const since = new Date(sinceMs).toISOString();
+
+  let members = (team || []).filter((m) => m && m.accountId);
+  if (includeMe) {
+    try {
+      const me = await getMyself();
+      if (!members.some((m) => m.accountId === me.accountId)) {
+        members = [{ accountId: me.accountId, name: me.displayName }, ...members];
+      }
+    } catch {
+      /* standup still works without "me" */
+    }
+  }
+  const ids = [...new Set(members.map((m) => m.accountId))];
+  if (ids.length === 0) {
+    return {
+      since,
+      members: [],
+      buckets: { created: [], finished: [], active: [], other: [] },
+      totals: { created: 0, finished: 0, active: 0, other: 0, touched: 0 },
+      truncated: false,
+    };
+  }
+
+  const key = `standup_${since}_${[...ids].sort().join('|')}_${maxIssues}`;
+  return cached(
+    key,
+    async () => {
+      // Coarse date filter in JQL (date part only — exact times below).
+      const sinceDate = since.slice(0, 10);
+      const idClause = ids.map((id) => `"${id}"`).join(', ');
+      const jql = `assignee in (${idClause}) AND updated >= "${toJqlDate(sinceDate)}" ORDER BY updated DESC`;
+      const raw = await searchIssues(jql, { maxPages: 1 });
+      const list = raw.slice(0, maxIssues);
+
+      const buckets = { created: [], finished: [], active: [], other: [] };
+      const counts = new Map(
+        ids.map((id) => [
+          id,
+          {
+            accountId: id,
+            name: members.find((m) => m.accountId === id)?.name || 'Unknown',
+            created: 0,
+            finished: 0,
+            active: 0,
+            other: 0,
+          },
+        ])
+      );
+
+      for (const issue of list) {
+        const f = issue.fields || {};
+        const normalized = normalizeIssue(issue);
+        const createdMs = Date.parse(f.created || '');
+        const resolvedMs = f.resolutiondate ? Date.parse(f.resolutiondate) : Number.NaN;
+        const category = f.status?.statusCategory?.key;
+
+        let bucket;
+        if (!Number.isNaN(createdMs) && createdMs >= sinceMs) bucket = 'created';
+        else if (!Number.isNaN(resolvedMs) && resolvedMs >= sinceMs) bucket = 'finished';
+        else if (category === 'in_progress') bucket = 'active';
+        else bucket = 'other';
+
+        buckets[bucket].push(normalized);
+        const c = counts.get(normalized.teammateId);
+        if (c) c[bucket]++;
+      }
+
+      const total = (m) => m.created + m.finished + m.active + m.other;
+      return {
+        since,
+        members: [...counts.values()].sort((a, b) => total(b) - total(a)),
+        buckets,
+        totals: {
+          created: buckets.created.length,
+          finished: buckets.finished.length,
+          active: buckets.active.length,
+          other: buckets.other.length,
+          touched: list.length,
+        },
+        truncated: raw.length > maxIssues,
+      };
+    },
+    60 * 1000
+  );
+}
+
+/**
  * Recent team activity: issues updated in the last `days` days (newest first).
  * Powers the "activity log" feed.
  * @param {number|{ days?: number, from?: string, to?: string }} [range]

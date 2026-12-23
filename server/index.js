@@ -263,6 +263,23 @@ app.get('/api/jira/team-worklogs', async (req, res) => {
   }
 });
 
+// Standup: what changed for the team since a timestamp (ISO 8601).
+// Missing/invalid `since` falls back to the last 24h. Includes the logged-in
+// user (the account in the connection drawer) as the first member.
+app.get('/api/jira/standup', async (req, res) => {
+  try {
+    ok(
+      res,
+      await jira.getStandup(getTeam(), {
+        sinceIso: String(req.query.since || ''),
+        includeMe: true,
+      })
+    );
+  } catch (err) {
+    bad(res, err.message, err.statusCode || 500);
+  }
+});
+
 // ============================================================================
 // MY TEAM (per-browser — stored in each visitor's localStorage)
 // ============================================================================

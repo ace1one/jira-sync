@@ -6,6 +6,7 @@ import { teamApi } from '../teamApi.js';
 import StatCard from '../components/StatCard.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ConnectBanner from '../components/ConnectBanner.jsx';
+import StandupCard from '../components/StandupCard.jsx';
 import SetupInstructions from '../components/SetupInstructions.jsx';
 import { TypeBadge } from '../components/Badges.jsx';
 import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
@@ -117,6 +118,9 @@ export default function Home() {
           <MemberMultiSelect members={stats?.members ?? team} minWidth={200} />
         </div>
       </div>
+
+      {/* ---- 0. Standup: what changed since your last visit ---- */}
+      <StandupCard />
 
       {/* ---- 1. Key numbers ---- */}
       <div className="stat-grid">
