@@ -104,6 +104,30 @@ One Node service hosts everything here: Express serves the **built React app** *
 
 **Free-tier notes:** the service sleeps after ~15 min idle and takes ~30–60 s to wake on the next visit; 512 MB RAM; the server disk is **ephemeral** — which is fine, because nothing is stored there: your Jira credentials *and* your team list live in **your browser's localStorage**, so they survive every deploy/restart. Each visitor connects their own Jira account in the drawer and manages their own team, so a public URL exposes neither your token nor your teammates.
 
+### Keep the free service awake (optional)
+
+Render stops a free web service after **~15 min without an incoming request**, and the next visitor waits ~30–60 s for a cold wake. To keep it hot around the clock for free, have an **external** scheduler ping the built-in health endpoint:
+
+```
+https://<your-service>.onrender.com/api/health
+```
+
+Two things people get wrong:
+
+- **The ping must come from outside the service.** A timer *inside* Express can't help: when Render stops the idle instance, your `setInterval` stops with the whole process — it can never wake itself up.
+- **The interval must be < 15 min.** Pinging "once an hour" is too late — the service has already slept long before the next ping lands. Use **10 minutes**.
+
+**Recommended: [cron-job.org](https://cron-job.org)** (free account, no card, no repo changes):
+
+1. Sign up → **Create a cronjob**.
+2. **URL:** `https://<your-service>.onrender.com/api/health` · **Method:** GET.
+3. **Schedule:** every **10 minutes** (minutes field `*/10`).
+4. Save. `/api/health` answers instantly and never calls Jira, so the pings are free.
+
+Alternative: a [UptimeRobot](https://uptimerobot.com) free monitor (5-min interval, plus downtime email alerts).
+
+> **Why not a GitHub Actions workflow?** Scheduled workflows on **private** repos burn the 2,000 free Actions-minutes/month — a `*/10` ping needs ~4,300 min and would die mid-month. On a **public** repo, Actions minutes are unlimited, so a tiny `curl` workflow on a schedule works fine there.
+
 > **Why not Netlify/Vercel?** They host the frontend fine, but the backend needs an always-on Node process: the work-log endpoint fans out to Jira and can take longer than their function timeouts (10–26 s) on a cold cache, and the team store would need a database/Blob replacement. If you ever want static-only hosting, the API would have to move to a separate service anyway.
 
 ## 🧪 Tests
