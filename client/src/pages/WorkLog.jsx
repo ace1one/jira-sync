@@ -606,34 +606,60 @@ export default function WorkLog() {
                           </em>
                         </span>
                       </div>
-                      <div className="wl-strip" aria-hidden="true">
-                        {strip.days.map((iso) => {
-                          const c = dm?.get(iso);
-                          const sec = c?.seconds || 0;
-                          const lv =
-                            maxMemberDay > 0 && sec > 0
-                              ? Math.max(1, Math.ceil((sec / maxMemberDay) * 4))
-                              : 0;
-                          const dow = new Date(`${iso}T00:00:00`).getDay();
-                          return (
-                            <span
-                              key={iso}
-                              className={[
-                                'wl-scell',
-                                lv ? `lv${lv}` : '',
-                                dow === 0 || dow === 6 ? 'weekend' : '',
-                                iso === todayIso ? 'today' : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' ')}
-                              title={`${formatDate(iso)} · ${
-                                sec > 0
-                                  ? `${formatSpent(sec)} · ${c.entries} ${c.entries === 1 ? 'entry' : 'entries'}`
-                                  : 'no work logged'
-                              }`}
-                            />
-                          );
-                        })}
+                      <div className="wl-mviz" aria-hidden="true">
+                        <div className="wl-strip">
+                          {strip.days.map((iso) => {
+                            const c = dm?.get(iso);
+                            const sec = c?.seconds || 0;
+                            const lv =
+                              maxMemberDay > 0 && sec > 0
+                                ? Math.max(1, Math.ceil((sec / maxMemberDay) * 4))
+                                : 0;
+                            const dow = new Date(`${iso}T00:00:00`).getDay();
+                            return (
+                              <span
+                                key={iso}
+                                className={[
+                                  'wl-scell',
+                                  lv ? `lv${lv}` : '',
+                                  dow === 0 || dow === 6 ? 'weekend' : '',
+                                  iso === todayIso ? 'today' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
+                                title={`${formatDate(iso)} · ${
+                                  sec > 0
+                                    ? `${formatSpent(sec)} · ${c.entries} ${c.entries === 1 ? 'entry' : 'entries'}`
+                                    : 'no work logged'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        {/* Day axis under the strip — dates stay visible
+                            instead of hover-only: day number per cell (brighter
+                            on Mondays) + a month tag where the month changes.
+                            Sits in the same scroller as the strip, so both
+                            scroll together and stay aligned. */}
+                        <div className="wl-axis">
+                          {strip.days.map((iso) => {
+                            const monthStart =
+                              iso === strip.days[0] || iso.slice(8, 10) === '01';
+                            const dow = new Date(`${iso}T00:00:00`).getDay();
+                            return (
+                              <span key={iso} className={`wl-acell${dow === 1 ? ' mon' : ''}`}>
+                                {monthStart && (
+                                  <em className="wl-amonth">
+                                    {new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
+                                      month: 'short',
+                                    })}
+                                  </em>
+                                )}
+                                {Number(iso.slice(8, 10))}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
                       <i
                         className={`fa-solid fa-chevron-${open ? 'up' : 'down'} wl-mchev`}

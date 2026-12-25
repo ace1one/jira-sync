@@ -2554,14 +2554,23 @@ body {
   font-weight: 800;
 }
 
+/* Strip + day axis share one horizontal scroller so they scroll — and stay
+   aligned — together on long ranges. */
+.wl-mviz {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0 4px;
+  scrollbar-width: thin;
+}
+
 /* Per-day heat strip: one small cell per day, green = more hours */
 .wl-strip {
   display: flex;
   gap: 3px;
-  flex: 1;
-  overflow-x: auto;
-  padding: 3px 0;
-  scrollbar-width: thin;
 }
 
 .wl-scell {
@@ -2600,6 +2609,42 @@ body {
 .wl-scell.today {
   outline: 2px solid rgba(129, 140, 248, 0.75);
   outline-offset: 1px;
+}
+
+/* Day axis under each strip — day number per cell so dates are readable
+   without hovering; Mondays brighter, month tag where the month changes. */
+.wl-axis {
+  display: flex;
+  gap: 3px;
+  padding-top: 14px; /* room for the month tag above the numbers */
+}
+
+.wl-acell {
+  width: 15px;
+  flex: none;
+  position: relative;
+  text-align: center;
+  line-height: 1.2;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wl-acell.mon {
+  color: var(--text-muted);
+}
+
+.wl-amonth {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  left: 0;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .wl-mchev {
@@ -2770,6 +2815,10 @@ body {
 
   .wl-e .wl-e-comment {
     padding-left: 0;
+  }
+
+  .wl-acell {
+    font-size: 7.5px;
   }
 }
 
