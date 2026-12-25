@@ -2574,9 +2574,9 @@ body {
 }
 
 .wl-scell {
-  width: 15px;
-  height: 15px;
-  border-radius: 4.5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
   flex: none;
   background: rgba(148, 163, 184, 0.09);
   border: 1px solid transparent;
@@ -2611,28 +2611,48 @@ body {
   outline-offset: 1px;
 }
 
-/* Day axis under each strip — day number per cell so dates are readable
-   without hovering; Mondays brighter, month tag where the month changes. */
+/* Day axis under each strip — weekday + day number per cell so dates are
+   readable without hovering; weekends tinted, month tag where the month
+   changes. Cell width must match .wl-scell so the columns stay aligned. */
 .wl-axis {
   display: flex;
   gap: 3px;
-  padding-top: 14px; /* room for the month tag above the numbers */
+  padding-top: 14px; /* room for the month tag above the labels */
 }
 
 .wl-acell {
-  width: 15px;
+  width: 20px;
   flex: none;
   position: relative;
-  text-align: center;
-  line-height: 1.2;
-  font-size: 8.5px;
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.wl-adow {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--text-faint);
+}
+
+.wl-anum {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.wl-acell.mon {
-  color: var(--text-muted);
+.wl-acell.weekend .wl-adow,
+.wl-acell.weekend .wl-anum {
+  color: rgba(251, 146, 60, 0.85);
+}
+
+.wl-acell.today .wl-anum {
+  color: #a5b4fc;
 }
 
 .wl-amonth {
@@ -2817,8 +2837,12 @@ body {
     padding-left: 0;
   }
 
-  .wl-acell {
-    font-size: 7.5px;
+  .wl-adow {
+    font-size: 7px;
+  }
+
+  .wl-anum {
+    font-size: 8.5px;
   }
 }
 

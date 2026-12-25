@@ -16,6 +16,7 @@ const VIEWS = [
 ];
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function localIso(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -637,17 +638,21 @@ export default function WorkLog() {
                           })}
                         </div>
                         {/* Day axis under the strip — dates stay visible
-                            instead of hover-only: day number per cell (brighter
-                            on Mondays) + a month tag where the month changes.
-                            Sits in the same scroller as the strip, so both
-                            scroll together and stay aligned. */}
+                            instead of hover-only: weekday + day number per
+                            cell, weekends tinted, month tag where the month
+                            changes. Sits in the same scroller as the strip,
+                            so both scroll together and stay aligned. */}
                         <div className="wl-axis">
                           {strip.days.map((iso) => {
                             const monthStart =
                               iso === strip.days[0] || iso.slice(8, 10) === '01';
                             const dow = new Date(`${iso}T00:00:00`).getDay();
+                            const weekend = dow === 0 || dow === 6;
                             return (
-                              <span key={iso} className={`wl-acell${dow === 1 ? ' mon' : ''}`}>
+                              <span
+                                key={iso}
+                                className={`wl-acell${weekend ? ' weekend' : ''}${iso === todayIso ? ' today' : ''}`}
+                              >
                                 {monthStart && (
                                   <em className="wl-amonth">
                                     {new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
@@ -655,7 +660,8 @@ export default function WorkLog() {
                                     })}
                                   </em>
                                 )}
-                                {Number(iso.slice(8, 10))}
+                                <span className="wl-adow">{DOW3[dow]}</span>
+                                <span className="wl-anum">{Number(iso.slice(8, 10))}</span>
                               </span>
                             );
                           })}
