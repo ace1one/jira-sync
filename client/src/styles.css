@@ -2409,10 +2409,8 @@ body {
   align-items: center;
 }
 
-.cal-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+/* Mini avatars on calendar cells — initials instead of anonymous colour dots */
+.cal-members .avatar {
   box-shadow: 0 0 0 2px rgba(10, 15, 28, 0.6);
 }
 
@@ -2457,6 +2455,213 @@ body {
 
 .cal-lg.lv4 {
   background: rgba(74, 222, 128, 0.6);
+}
+
+/* Calendar "who logged time" legend — maps each mini avatar to a real name */
+.cal-people {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 8px;
+  padding: 12px 22px 0;
+}
+
+.cal-people-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-right: 2px;
+}
+
+.cal-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px 3px 4px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.06);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ---------- Work log: By member view ---------- */
+.wl-members {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 22px 22px;
+}
+
+.wl-mrow {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.04);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.wl-mrow.open {
+  border-color: var(--border-strong);
+}
+
+.wl-mhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wl-mhead:hover {
+  background: rgba(148, 163, 184, 0.07);
+}
+
+.wl-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  flex: none;
+}
+
+.wl-mname {
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wl-mstats {
+  display: flex;
+  gap: 10px;
+}
+
+.wl-mstats em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-weight: 600;
+}
+
+.wl-mstats .wl-mtotal {
+  color: var(--text);
+  font-weight: 800;
+}
+
+/* Per-day heat strip: one small cell per day, green = more hours */
+.wl-strip {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+  overflow-x: auto;
+  padding: 3px 0;
+  scrollbar-width: thin;
+}
+
+.wl-scell {
+  width: 15px;
+  height: 15px;
+  border-radius: 4.5px;
+  flex: none;
+  background: rgba(148, 163, 184, 0.09);
+  border: 1px solid transparent;
+}
+
+.wl-scell.weekend {
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.wl-scell.lv1 {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.wl-scell.lv2 {
+  background: rgba(34, 197, 94, 0.34);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.wl-scell.lv3 {
+  background: rgba(34, 197, 94, 0.5);
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
+.wl-scell.lv4 {
+  background: rgba(74, 222, 128, 0.72);
+  border-color: rgba(74, 222, 128, 0.85);
+}
+
+.wl-scell.today {
+  outline: 2px solid rgba(129, 140, 248, 0.75);
+  outline-offset: 1px;
+}
+
+.wl-mchev {
+  color: var(--text-faint);
+  font-size: 12px;
+  flex: none;
+}
+
+/* Expanded: the person's individual entries */
+.wl-mexpand {
+  border-top: 1px solid var(--border);
+  padding: 10px 14px 14px;
+  background: rgba(2, 6, 23, 0.25);
+}
+
+.wl-mnone {
+  color: var(--text-faint);
+  font-size: 12.5px;
+  padding: 4px 2px;
+}
+
+.wl-elogs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wl-e {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  font-size: 12.5px;
+}
+
+.wl-e-when {
+  color: var(--text-faint);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  width: 118px;
+}
+
+.wl-e .wl-ticket {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.wl-e .wl-spent {
+  flex: none;
+}
+
+.wl-e .wl-e-comment {
+  flex: 1 1 100%;
+  max-width: none;
+  white-space: normal;
+  overflow: visible;
+  font-size: 12px;
+  padding-left: 128px;
 }
 
 /* ---------- Work log: big month total + hours by group (project) ---------- */
@@ -2546,6 +2751,25 @@ body {
 
   .cal-hours {
     font-size: 10.5px;
+  }
+
+  /* Avatar sizes are inline styles — !important wins so tiny cells stay tidy */
+  .cal-members .avatar {
+    width: 14px !important;
+    height: 14px !important;
+    font-size: 6px !important;
+  }
+
+  .wl-mid {
+    min-width: 120px;
+  }
+
+  .wl-e-when {
+    width: auto;
+  }
+
+  .wl-e .wl-e-comment {
+    padding-left: 0;
   }
 }
 

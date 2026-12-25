@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJira, useTeam, useMemberFilter } from '../App.jsx';
 import { jiraApi } from '../jiraApi.js';
 import Avatar from '../components/Avatar.jsx';
@@ -11,7 +11,7 @@ import { colorFor, formatSpent, formatLogDate, formatDate } from '../utils.js';
 
 const VIEWS = [
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days', desc: 'Hours per day — the whole month at a glance' },
-  { id: 'list', label: 'List', icon: 'fa-list', desc: 'Every time entry, newest first' },
+  { id: 'members', label: 'By member', icon: 'fa-user-group', desc: 'One strip per person — click a row to see their entries' },
   { id: 'summary', label: 'Summary', icon: 'fa-chart-simple', desc: 'Totals per teammate and per group' },
 ];
 
@@ -132,7 +132,8 @@ function GroupBreakdown({ entries, totalSeconds, scopeLabel }) {
  * glance:
  *  - Calendar:  the default view — a month heat grid of hours per day plus a
  *               "hours by group (project)" breakdown for the team or one person
- *  - List:      every entry (who, which ticket, spent, comment)
+ *  - By member: one row per teammate — a day-by-day heat strip (who logged
+ *               what, when) that expands to their individual entries
  *  - Summary:   totals per teammate and per group
  *
  * Filters: selected members (shared multi-select, default: everyone) and one
@@ -251,6 +252,111 @@ export default function WorkLog() {
   }, [visible]);
   const summarySeconds = summary.reduce((a, r) => a + r.seconds, 0);
 
+  // --- By member: expandable rows, per-day strips, day axis ------------------
+  const [expanded, setExpanded] = useState(() => new Set());
+  const toggleRow = useCallback((id) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Clicking a calendar day lands here filtered to that day — auto-expand
+  // everyone who logged time that day (once per day filter).
+  const autoExpandedFor = useRef(null);
+  useEffect(() => {
+    if (!dayFilter || !data) return;
+    if (autoExpandedFor.current === dayFilter) return;
+    autoExpandedFor.current = dayFilter;
+    setExpanded(
+      new Set(entries.filter((e) => (e.started || '').slice(0, 10) === dayFilter).map((e) => e.authorId))
+    );
+  }, [dayFilter, data, entries]);
+
+  // Per-member per-day aggregation (respects the member/project/day filters).
+  const memberDayMap = useMemo(() => {
+    const map = new Map();
+    for (const e of visible) {
+      const day = (e.started || '').slice(0, 10);
+      if (!day) continue;
+      if (!map.has(e.authorId)) map.set(e.authorId, new Map());
+      const dm = map.get(e.authorId);
+      if (!dm.has(day)) dm.set(day, { seconds: 0, entries: 0 });
+      const c = dm.get(day);
+      c.seconds += e.spentSeconds || 0;
+      c.entries += 1;
+    }
+    return map;
+  }, [visible]);
+
+  const maxMemberDay = useMemo(() => {
+    let max = 0;
+    for (const dm of memberDayMap.values()) {
+      for (const c of dm.values()) if (c.seconds > max) max = c.seconds;
+    }
+    return max;
+  }, [memberDayMap]);
+
+  // Day axis for the strips — derived from the entries themselves so it works
+  // for every range shape (including "All time"), capped at the most recent
+  // 120 days so the strip stays readable.
+  const strip = useMemo(() => {
+    let min = null;
+    let max = null;
+    for (const e of visible) {
+      const day = (e.started || '').slice(0, 10);
+      if (!day) continue;
+      if (!min || day < min) min = day;
+      if (!max || day > max) max = day;
+    }
+    if (!min || !max) return { days: [], truncated: false };
+    const capStart = localIso(new Date(Date.now() - 119 * 24 * 60 * 60 * 1000));
+    const truncated = min < capStart;
+    if (truncated) min = capStart;
+    const days = [];
+    const d = new Date(`${min}T00:00:00`);
+    const end = new Date(`${max}T00:00:00`);
+    while (d <= end) {
+      days.push(localIso(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return { days, truncated };
+  }, [visible]);
+
+  // One row per visible teammate (zero-log members included — so "who forgot
+  // to log" is visible at a glance), biggest time first.
+  const memberRows = useMemo(() => {
+    const byId = new Map(summary.map((r) => [r.id, r]));
+    return shownMembers
+      .map((m) => {
+        const agg = byId.get(m.accountId);
+        return {
+          id: m.accountId,
+          name: agg?.name || m.name || idToName.get(m.accountId) || 'Unknown',
+          seconds: agg?.seconds || 0,
+          entries: agg?.entries || 0,
+          days: agg?.days?.size || 0,
+        };
+      })
+      .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name));
+  }, [shownMembers, summary, idToName]);
+
+  // Who's-who for the calendar legend: everyone who logged time in the
+  // visible window, biggest first — maps each mini avatar to a real name.
+  const calPeople = useMemo(() => {
+    const totals = new Map();
+    for (const [id, dm] of memberDayMap) {
+      let seconds = 0;
+      for (const c of dm.values()) seconds += c.seconds;
+      totals.set(id, seconds);
+    }
+    return [...totals.entries()]
+      .map(([id, seconds]) => ({ id, name: idToName.get(id) || id, seconds }))
+      .sort((a, b) => b.seconds - a.seconds);
+  }, [memberDayMap, idToName]);
+
   // --- Calendar: per-day aggregation ---------------------------------------
   const byDay = useMemo(() => {
     const map = new Map();
@@ -341,7 +447,8 @@ export default function WorkLog() {
           <h1><i className="fa-solid fa-clock" aria-hidden="true" /> Work Log</h1>
           <p className="page-sub">
             Team &amp; group hours on Jira tickets — the calendar shows hours per day for the
-            whole month, and the breakdown below it shows where the time went per group.
+            whole month, "By member" gives every person a daily strip (click a row for their
+            entries), and the breakdown below shows where the time went per group.
           </p>
         </div>
         <div className="header-controls">
@@ -434,77 +541,145 @@ export default function WorkLog() {
             <i className="fa-solid fa-lightbulb" aria-hidden="true" /> Log time in Jira (open a ticket → <strong>⋯</strong> →{' '}
             <strong>Time tracking → Log work</strong>) and it will appear here.
           </div>
-        ) : view === 'list' ? (
+        ) : view === 'members' ? (
           <>
             <div className="wl-summary">
               <span className="chip chip-task" title="Work log entries in this view">
                 {visible.length} entries
               </span>
               <span className="chip chip-open" title="Total time logged in this view">
-                <i className="fa-solid fa-stopwatch" aria-hidden="true" /> {formatSpent(visible.reduce((a, e) => a + (e.spentSeconds || 0), 0))} total
+                <i className="fa-solid fa-stopwatch" aria-hidden="true" /> {formatSpent(summarySeconds)} total
               </span>
+              <span className="chip chip-done" title="Teammates who logged time in this view">
+                {summary.length} active {summary.length === 1 ? 'member' : 'members'}
+              </span>
+              {strip.days.length > 0 && (
+                <span className="chip chip-zero" title="Days covered by the strips below">
+                  <i className="fa-solid fa-calendar-day" aria-hidden="true" /> {formatDate(strip.days[0])} –{' '}
+                  {formatDate(strip.days[strip.days.length - 1])}
+                  {strip.truncated ? ' · most recent 120 days' : ''}
+                </span>
+              )}
               {data?.truncated && (
                 <span className="chip chip-zero" title="Too many entries — showing the most recent ones">
                   showing most recent
                 </span>
               )}
             </div>
-            <div className="table-wrap">
-              <table className="table worklog-table">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>Member</th>
-                    <th>Group</th>
-                    <th>Ticket</th>
-                    <th className="num">Spent</th>
-                    <th>Comment</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((e) => (
-                    <tr key={e.id}>
-                      <td className="wl-when" title={e.started}>
-                        {formatLogDate(e.started)}
-                      </td>
-                      <td>
-                        <div className="cell-person">
-                          <Avatar name={e.authorName} color={colorFor(e.authorId)} size={28} />
-                          <div className="cell-name">{e.authorName}</div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="wl-proj-key" title={e.projectName || projectKeyOf(e)}>
-                          {projectKeyOf(e)}
+            <div className="wl-members">
+              {memberRows.map((row) => {
+                const dm = memberDayMap.get(row.id);
+                const open = expanded.has(row.id);
+                const rowEntries = open
+                  ? visible
+                      .filter((e) => e.authorId === row.id)
+                      .sort((a, b) => (b.started || '').localeCompare(a.started || ''))
+                  : [];
+                return (
+                  <div className={`wl-mrow${open ? ' open' : ''}`} key={row.id}>
+                    <div
+                      className="wl-mhead"
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={open}
+                      onClick={() => toggleRow(row.id)}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          toggleRow(row.id);
+                        }
+                      }}
+                      title={row.entries > 0 ? 'Click to see this person’s entries' : 'No logs in this range'}
+                    >
+                      <Avatar name={row.name} color={colorFor(row.id)} size={30} />
+                      <div className="wl-mid">
+                        <span className="wl-mname">{row.name}</span>
+                        <span className="wl-mstats">
+                          <em className="wl-mtotal" title="Total time logged">
+                            {formatSpent(row.seconds)}
+                          </em>
+                          <em title="Work log entries">
+                            {row.entries} {row.entries === 1 ? 'entry' : 'entries'}
+                          </em>
+                          <em title="Days with logged time">
+                            {row.days} {row.days === 1 ? 'day' : 'days'}
+                          </em>
                         </span>
-                      </td>
-                      <td>
-                        <a
-                          className="wl-ticket"
-                          href={e.issueUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Open this ticket in Jira"
-                        >
-                          <span className="wl-key">{e.issueKey}</span>
-                          <span className="wl-title">{e.issueTitle}</span>
-                          {e.issueStatusBucket && <StatusBadge status={e.issueStatusBucket} />}
-                        </a>
-                      </td>
-                      <td className="num wl-spent">{formatSpent(e.spentSeconds)}</td>
-                      <td>
-                        {e.comment ? (
-                          <span className="wl-comment" title={e.comment}>
-                            {e.comment}
-                          </span>
+                      </div>
+                      <div className="wl-strip" aria-hidden="true">
+                        {strip.days.map((iso) => {
+                          const c = dm?.get(iso);
+                          const sec = c?.seconds || 0;
+                          const lv =
+                            maxMemberDay > 0 && sec > 0
+                              ? Math.max(1, Math.ceil((sec / maxMemberDay) * 4))
+                              : 0;
+                          const dow = new Date(`${iso}T00:00:00`).getDay();
+                          return (
+                            <span
+                              key={iso}
+                              className={[
+                                'wl-scell',
+                                lv ? `lv${lv}` : '',
+                                dow === 0 || dow === 6 ? 'weekend' : '',
+                                iso === todayIso ? 'today' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              title={`${formatDate(iso)} · ${
+                                sec > 0
+                                  ? `${formatSpent(sec)} · ${c.entries} ${c.entries === 1 ? 'entry' : 'entries'}`
+                                  : 'no work logged'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <i
+                        className={`fa-solid fa-chevron-${open ? 'up' : 'down'} wl-mchev`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    {open && (
+                      <div className="wl-mexpand">
+                        {rowEntries.length === 0 ? (
+                          <div className="wl-mnone">No work logged by {row.name} in this range.</div>
                         ) : (
-                          <span className="wl-nocomment">—</span>
+                          <ul className="wl-elogs">
+                            {rowEntries.map((e) => (
+                              <li className="wl-e" key={e.id}>
+                                <span className="wl-e-when" title={e.started}>
+                                  {formatLogDate(e.started)}
+                                </span>
+                                <span className="wl-proj-key" title={e.projectName || projectKeyOf(e)}>
+                                  {projectKeyOf(e)}
+                                </span>
+                                <a
+                                  className="wl-ticket"
+                                  href={e.issueUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Open this ticket in Jira"
+                                >
+                                  <span className="wl-key">{e.issueKey}</span>
+                                  <span className="wl-title">{e.issueTitle}</span>
+                                  {e.issueStatusBucket && <StatusBadge status={e.issueStatusBucket} />}
+                                </a>
+                                <span className="num wl-spent">{formatSpent(e.spentSeconds)}</span>
+                                {e.comment ? (
+                                  <span className="wl-comment wl-e-comment" title={e.comment}>
+                                    {e.comment}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </>
         ) : view === 'summary' ? (
@@ -652,7 +827,7 @@ export default function WorkLog() {
                       const last = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
                       setRange({ from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}` });
                       setDayFilter(iso);
-                      setView('list');
+                      setView('members');
                     }}
                     title={
                       day
@@ -665,11 +840,11 @@ export default function WorkLog() {
                     <span className="cal-daynum">{Number(iso.slice(8, 10))}</span>
                     {day && day.members.size > 0 && (
                       <span className="cal-members" aria-hidden="true">
-                        {[...day.members].slice(0, 4).map((id) => (
-                          <span key={id} className="cal-dot" style={{ background: colorFor(id) }} />
+                        {[...day.members].slice(0, 3).map((id) => (
+                          <Avatar key={id} name={idToName.get(id) || id} color={colorFor(id)} size={18} />
                         ))}
-                        {day.members.size > 4 && (
-                          <span className="cal-dot-more">+{day.members.size - 4}</span>
+                        {day.members.size > 3 && (
+                          <span className="cal-dot-more">+{day.members.size - 3}</span>
                         )}
                       </span>
                     )}
@@ -678,6 +853,21 @@ export default function WorkLog() {
                 );
               })}
             </div>
+            {calPeople.length > 0 && (
+              <div className="cal-people">
+                <span className="cal-people-label">Who logged time</span>
+                {calPeople.map((p) => (
+                  <span
+                    className="cal-person"
+                    key={p.id}
+                    title={`${p.name} · ${formatSpent(p.seconds)} in ${monthLabel}`}
+                  >
+                    <Avatar name={p.name} color={colorFor(p.id)} size={20} />
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="cal-legend" aria-hidden="true">
               <span>Less</span>
               <span className="cal-lg lv0" />

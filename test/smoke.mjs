@@ -190,12 +190,12 @@ try {
   check('Team Members panel present', team.includes('Team Members'));
   check('Grid/Table view toggle present', team.includes('Grid') && team.includes('Table'));
 
-  // Work Log page (separate): list / summary / calendar views + member filter.
+  // Work Log page (separate): by member / summary / calendar views + member filter.
   const worklog = await renderRoute('/work-log', 2500);
   check('Work Log route renders', worklog.length > 0 && worklog.includes('Work Log'));
   check(
     'Work Log views present',
-    worklog.includes('List') && worklog.includes('Summary') && worklog.includes('Calendar')
+    worklog.includes('By member') && worklog.includes('Summary') && worklog.includes('Calendar')
   );
   check('Sidebar has Work Log link', home.includes('Work Log'));
   // Old /reports redirects to /team.
