@@ -446,7 +446,7 @@ export async function getTeamWorklogs(
     fromIso = localDateIso(d);
   }
 
-  const key = `team_worklogs_${fromIso}_${toIso}_${[...ids].sort().join('|')}_${maxEntries}`;
+  const key = `team_worklogs_v2_${fromIso}_${toIso}_${[...ids].sort().join('|')}_${maxEntries}`;
   return cached(
     key,
     async () => {
@@ -455,8 +455,18 @@ export async function getTeamWorklogs(
       const wl = [];
       if (fromIso) wl.push(`worklogDate >= "${toJqlDate(fromIso)}"`);
       if (toIso) wl.push(`worklogDate < "${toJqlDate(nextDayIso(toIso))}"`);
-      const jql = `assignee in (${idClause})${wl.length ? ` AND ${wl.join(' AND ')}` : ''} ORDER BY updated DESC`;
+      const jql = `worklogAuthor in (${idClause})${wl.length ? ` AND ${wl.join(' AND ')}` : ''} ORDER BY updated DESC`;
       const issues = await searchIssues(jql, { maxPages: 3 });
+
+      const worklogQuery = { maxResults: 100 };
+      if (fromIso) {
+        const ms = Date.parse(`${fromIso}T00:00:00Z`);
+        if (!Number.isNaN(ms)) worklogQuery.startedAfter = ms - 24 * 3600 * 1000;
+      }
+      if (toIso) {
+        const ms = Date.parse(`${nextDayIso(toIso)}T00:00:00Z`);
+        if (!Number.isNaN(ms)) worklogQuery.startedBefore = ms + 24 * 3600 * 1000;
+      }
 
       const idSet = new Set(ids);
       const entries = [];
@@ -468,7 +478,7 @@ export async function getTeamWorklogs(
         const results = await Promise.allSettled(
           batch.map((issue) =>
             jiraFetch(`/rest/api/3/issue/${encodeURIComponent(issue.key)}/worklog`, {
-              query: { maxResults: 100 },
+              query: worklogQuery,
             })
           )
         );
