@@ -110,16 +110,16 @@ body {
 }
 
 .brand-icon {
-  font-size: 18px;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: var(--accent-grad);
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: var(--primary);
+  background: rgba(88, 166, 255, 0.08);
+  border: 1px solid rgba(88, 166, 255, 0.3);
+  border-radius: 11px;
+  flex-shrink: 0;
 }
 
 .brand-title {

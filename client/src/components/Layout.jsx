@@ -82,7 +82,14 @@ export default function Layout({ children }) {
     <div className={`layout${collapsed ? ' sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-icon"><i className="fa-solid fa-clipboard-list" aria-hidden="true" /></span>
+          <span className="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4" />
+              <path d="M8 7v10" />
+              <path d="M12 7v6" />
+              <path d="M16 7v8" />
+            </svg>
+          </span>
           <div>
             <div className="brand-title">Jira Board</div>
             <div className="brand-sub">Tracker</div>
