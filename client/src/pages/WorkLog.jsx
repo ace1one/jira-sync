@@ -7,7 +7,9 @@ import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
 import DateRangePicker from '../components/DateRangePicker.jsx';
 import SetupInstructions from '../components/SetupInstructions.jsx';
 import { StatusBadge } from '../components/Badges.jsx';
-import { colorFor, formatSpent, formatLogDate, formatDate } from '../utils.js';
+import { buildColorMap, colorFor, formatSpent, formatLogDate, formatDate } from '../utils.js';
+
+const DAILY_TARGET_SECONDS = 7.5 * 3600;
 
 const VIEWS = [
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days', desc: 'Hours per day — the whole month at a glance' },
@@ -71,7 +73,7 @@ function GroupBreakdown({ entries, totalSeconds, scopeLabel }) {
               <th className="num">Entries</th>
               <th className="num">People</th>
               <th className="num">Total time</th>
-              <th>Share of time</th>
+              <th>% of total hours</th>
             </tr>
           </thead>
           <tbody>
@@ -83,7 +85,7 @@ function GroupBreakdown({ entries, totalSeconds, scopeLabel }) {
                       {r.key}
                     </span>
                     <span className="wl-proj-name" title={r.name}>
-                      {r.name !== r.key ? r.name : '—'}
+                      {r.name || r.key}
                     </span>
                   </div>
                 </td>
@@ -194,6 +196,11 @@ export default function WorkLog() {
 
   const entries = data?.entries ?? [];
   const members = data?.members ?? team;
+  const memberColorMap = useMemo(
+    () => buildColorMap(members.map((m) => m.accountId)),
+    [members]
+  );
+  const memberColor = (id) => memberColorMap.get(id) || colorFor(id);
   // Members currently shown, per the shared member filter (default: everyone).
   const shownMembers = members.filter((m) => memberFilter.isShown(m.accountId));
 
@@ -592,7 +599,7 @@ export default function WorkLog() {
                       }}
                       title={row.entries > 0 ? 'Click to see this person’s entries' : 'No logs in this range'}
                     >
-                      <Avatar name={row.name} color={colorFor(row.id)} size={30} />
+                      <Avatar name={row.name} color={memberColor(row.id)} size={30} />
                       <div className="wl-mid">
                         <span className="wl-mname">{row.name}</span>
                         <span className="wl-mstats">
@@ -735,39 +742,40 @@ export default function WorkLog() {
                     <th className="num">Entries</th>
                     <th className="num">Total time</th>
                     <th className="num">Avg / day</th>
-                    <th>Share of team time</th>
+                    <th>Daily target (7.5h)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {summary.map((r) => (
+                  {summary.map((r) => {
+                    const avgSec = r.days.size > 0 ? r.seconds / r.days.size : 0;
+                    const targetPct = Math.min(
+                      100,
+                      Math.round((avgSec / DAILY_TARGET_SECONDS) * 100)
+                    );
+                    return (
                     <tr key={r.id}>
                       <td>
                         <div className="cell-person">
-                          <Avatar name={r.name} color={colorFor(r.id)} size={28} />
+                          <Avatar name={r.name} color={memberColor(r.id)} size={28} />
                           <div className="cell-name">{r.name}</div>
                         </div>
                       </td>
                       <td className="num">{r.entries}</td>
                       <td className="num wl-spent">{formatSpent(r.seconds)}</td>
                       <td className="num">
-                        {r.days.size > 0 ? formatSpent(r.seconds / r.days.size) : '—'}
+                        {r.days.size > 0 ? formatSpent(avgSec) : '—'}
                       </td>
                       <td>
-                        <div className="wl-share">
+                        <div className="wl-share" title="Avg hours per active day vs 7.5h target (capped at 100%)">
                           <div className="wl-bar">
-                            <span
-                              style={{
-                                width: `${summarySeconds > 0 ? Math.round((r.seconds / summarySeconds) * 100) : 0}%`,
-                              }}
-                            />
+                            <span style={{ width: `${targetPct}%` }} />
                           </div>
-                          <span className="wl-share-num">
-                            {summarySeconds > 0 ? Math.round((r.seconds / summarySeconds) * 100) : 0}%
-                          </span>
+                          <span className="wl-share-num">{targetPct}%</span>
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr>
@@ -872,11 +880,11 @@ export default function WorkLog() {
                     <span className="cal-daynum">{Number(iso.slice(8, 10))}</span>
                     {day && day.members.size > 0 && (
                       <span className="cal-members" aria-hidden="true">
-                        {[...day.members].slice(0, 3).map((id) => (
-                          <Avatar key={id} name={idToName.get(id) || id} color={colorFor(id)} size={18} />
+                        {[...day.members].slice(0, 4).map((id) => (
+                          <Avatar key={id} name={idToName.get(id) || id} color={memberColor(id)} size={18} />
                         ))}
-                        {day.members.size > 3 && (
-                          <span className="cal-dot-more">+{day.members.size - 3}</span>
+                        {day.members.size > 4 && (
+                          <span className="cal-dot-more">+{day.members.size - 4}</span>
                         )}
                       </span>
                     )}
@@ -894,7 +902,7 @@ export default function WorkLog() {
                     key={p.id}
                     title={`${p.name} · ${formatSpent(p.seconds)} in ${monthLabel}`}
                   >
-                    <Avatar name={p.name} color={colorFor(p.id)} size={20} />
+                    <Avatar name={p.name} color={memberColor(p.id)} size={20} />
                     {p.name}
                   </span>
                 ))}

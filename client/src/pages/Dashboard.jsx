@@ -10,7 +10,7 @@ import StandupCard from '../components/StandupCard.jsx';
 import SetupInstructions from '../components/SetupInstructions.jsx';
 import { TypeBadge } from '../components/Badges.jsx';
 import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
-import { colorFor, formatDate, DEFAULT_RANGE } from '../utils.js';
+import { buildColorMap, colorFor, formatDate, DEFAULT_RANGE } from '../utils.js';
 
 /**
  * Dashboard — the single, plain-English overview for the whole circle.
@@ -208,8 +208,10 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {teamRows.map((m) => {
-                  const color = colorFor(m.accountId);
+                {(() => {
+                  const colorMap = buildColorMap(teamRows.map((r) => r.accountId));
+                  return teamRows.map((m) => {
+                  const color = colorMap.get(m.accountId) || colorFor(m.accountId);
                   return (
                     <tr key={m.accountId} className={m.isMe ? 'row-me' : undefined}>
                       <td>
@@ -238,7 +240,8 @@ export default function Dashboard() {
                       </td>
                     </tr>
                   );
-                })}
+                });
+                })()}
               </tbody>
             </table>
           </div>

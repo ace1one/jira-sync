@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { jiraApi } from '../jiraApi.js';
 import Avatar from './Avatar.jsx';
-import { colorFor, formatDateTime } from '../utils.js';
+import { buildColorMap, colorFor, formatDateTime } from '../utils.js';
 
 // "Since your last visit" — the standup card on Dashboard.
 //
@@ -125,11 +125,13 @@ export default function StandupCard() {
           </div>
 
           {/* Per-teammate counts */}
-          {activeMembers.length > 0 && (
+          {activeMembers.length > 0 && (() => {
+            const colorMap = buildColorMap(activeMembers.map((m) => m.accountId));
+            return (
             <div className="standup-members">
               {activeMembers.map((m) => (
                 <div className="standup-member" key={m.accountId}>
-                  <Avatar name={m.name} color={colorFor(m.accountId)} size={26} />
+                  <Avatar name={m.name} color={colorMap.get(m.accountId) || colorFor(m.accountId)} size={26} />
                   <span className="standup-member-name">{m.name}</span>
                   <span className="standup-member-counts">
                     {m.created > 0 && (
@@ -160,7 +162,8 @@ export default function StandupCard() {
                 </div>
               ))}
             </div>
-          )}
+            );
+          })()}
 
           {/* Issue lists, newest-relevant first */}
           {BUCKETS.map((b) => {

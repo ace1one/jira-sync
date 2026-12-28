@@ -1,17 +1,44 @@
 const PALETTE = [
-  '#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6',
-  '#ef4444', '#0ea5e9', '#22c55e', '#f97316', '#a855f7',
+  '#3b82f6', // Blue
+  '#8b5cf6', // Violet
+  '#e11d48', // Rose
+  '#d97706', // Amber
+  '#0891b2', // Cyan
+  '#16a34a', // Green
+  '#64748b', // Slate
+  '#c026d3', // Magenta
 ];
 
 // Deterministic color from any string (e.g. a Jira accountId or name).
 export function colorFor(seed = '') {
-  let hash = 0;
+  let hash = 2166136261;
   const s = String(seed);
   for (let i = 0; i < s.length; i++) {
-    hash = (hash << 5) - hash + s.charCodeAt(i);
-    hash |= 0;
+    hash ^= s.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
   }
-  return PALETTE[Math.abs(hash) % PALETTE.length];
+  return PALETTE[(hash >>> 0) % PALETTE.length];
+}
+
+// Assigns a guaranteed-distinct color from PALETTE to each id in `ids`
+// (up to PALETTE.length), falling back to the next unused slot on collision.
+export function buildColorMap(ids = []) {
+  const map = new Map();
+  const used = new Set();
+  const unique = [...new Set(ids.filter(Boolean))];
+  for (const id of unique) {
+    let idx = PALETTE.indexOf(colorFor(id));
+    for (let step = 0; step < PALETTE.length; step++) {
+      const candidate = PALETTE[(idx + step) % PALETTE.length];
+      if (!used.has(candidate)) {
+        used.add(candidate);
+        map.set(id, candidate);
+        break;
+      }
+    }
+    if (!map.has(id)) map.set(id, colorFor(id));
+  }
+  return map;
 }
 
 export function formatDate(iso) {
