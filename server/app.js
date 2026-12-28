@@ -350,6 +350,6 @@ app.use((err, _req, res, _next) => {
 });
 
 // The app itself is exported so it can run in two places:
-//   • server/index.js  → node process (Render / local `npm start`)
-//   • api/index.js     → Vercel serverless function (no listen here)
+//   • server/index.js   → node process (Render / local `npm start`)
+//   • Vercel Services   → the "server" service (entrypoint app.js, no listen)
 export default app;

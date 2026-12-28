@@ -1,6 +1,6 @@
 // Node process entry point (Render blueprint / local `npm start`).
-// The Express app itself lives in app.js so the same code can also run as a
-// Vercel serverless function (api/index.js) without calling listen().
+// The Express app itself lives in app.js so the same code can also run as
+// the Vercel "server" service (entrypoint in vercel.json) without listen().
 import app from './app.js';
 
 const PORT = process.env.PORT || 4000;

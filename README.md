@@ -97,13 +97,13 @@ Both options below host the built React app *and* the Jira proxy API from this r
 
 ### Option A — Vercel (recommended)
 
-The included [`vercel.json`](vercel.json) wires it up: Vercel serves the static build from `client/dist` and routes every `/api/*` request to a serverless function ([`api/index.js`](api/index.js)) that runs the same Express app the Node process uses.
+The included [`vercel.json`](vercel.json) uses Vercel **Services** — one project, two services: `client` (the Vite build of the React app) and `server` (the Express API running as a function, entrypoint [`server/app.js`](server/app.js)). Top-level rewrites send `/api/*` to the server service and everything else to the client service.
 
 1. Push this folder to a **GitHub repo** — keeping it **private** is still a good idea for a personal project, but note the repo contains **no team data and no credentials** (the team lives in each browser's localStorage).
-2. On [vercel.com](https://vercel.com) → **Add New… → Project** → import the repo. `vercel.json` pre-fills everything (build command, output directory, rewrites) — just click **Deploy**. From a terminal instead: `npx vercel`.
-3. Open your `https://….vercel.app` URL. Deep links (`/work-log`, `/team`, …) work — the SPA-fallback rewrite serves `index.html`.
+2. On [vercel.com](https://vercel.com) → **Add New… → Project** → import the repo. Vercel detects both services from `vercel.json` (build commands live there, not in the dashboard form) — click **Deploy**. From a terminal instead: `npx vercel`.
+3. Open your `https://….vercel.app` URL. Deep links (`/work-log`, `/team`, …) work — the client service falls back to `index.html`.
 
-**Free-tier notes:** serverless functions scale to zero when idle — the next request just pays a short cold start (no 30–60 s wake like Render's free tier). The `/api` function gets up to **60 s** per request (`maxDuration` in `vercel.json`); the heaviest endpoints (team work logs, summaries on a cold cache) fan out to Jira, so give big teams a moment on first load. Nothing is stored server-side: credentials *and* team lists live in each visitor's localStorage, so they survive every deploy.
+**Free-tier notes:** functions scale to zero when idle — the next request just pays a short cold start (no 30–60 s wake like Render's free tier). The server service gets up to **60 s** per request (`functions.maxDuration` in `vercel.json`); the heaviest endpoints (team work logs, summaries on a cold cache) fan out to Jira, so give big teams a moment on first load. Nothing is stored server-side: credentials *and* team lists live in each visitor's localStorage, so they survive every deploy.
 
 ### Option B — Render (single Node service)
 
