@@ -179,6 +179,8 @@ export function normalizeIssue(issue, boardId = null) {
     resolved: f.resolutiondate || null,
     url: creds ? `${creds.baseUrl}/browse/${issue.key}` : null,
     labels: f.labels || [],
+    timeSpentSeconds: f.timespent ?? f.timetracking?.timeSpentSeconds ?? 0,
+    timeEstimateSeconds: f.timeoriginalestimate ?? f.timetracking?.originalEstimateSeconds ?? 0,
   };
 }
 
@@ -298,6 +300,9 @@ const ISSUE_FIELDS = [
   'resolutiondate',
   'duedate',
   'labels',
+  'timespent',
+  'timeoriginalestimate',
+  'timetracking',
 ].join(',');
 
 // JQL used to fetch only ACTIVE (not done) issues for the "open" scope.

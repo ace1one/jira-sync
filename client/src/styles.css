@@ -3356,6 +3356,67 @@ body {
   flex-wrap: wrap;
 }
 
+.my-issues-header {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.my-issues-list {
+  padding: 16px 22px 20px;
+  max-height: none;
+}
+
+.tab-count {
+  opacity: 0.7;
+  font-size: 11px;
+  margin-left: 3px;
+}
+
+.issue-timetrack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(15, 174, 102, 0.1);
+  border: 1px solid rgba(15, 174, 102, 0.25);
+  color: #34d399;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.issue-timetrack.empty {
+  background: rgba(148, 163, 184, 0.06);
+  border-color: var(--border);
+  color: var(--text-faint);
+}
+
+.issue-timetrack.over {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+
+.issue-timetrack-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.issue-timetrack-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #0fae66;
+}
+
+.issue-timetrack.over .issue-timetrack-bar > span {
+  background: #f59e0b;
+}
+
 .you-badge {
   display: inline-flex;
   align-items: center;

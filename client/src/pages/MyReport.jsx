@@ -12,6 +12,7 @@ import {
   toCsvWithMeta,
   downloadCsv,
   formatDate,
+  formatSpent,
   DEFAULT_RANGE,
   isDefaultRange,
   rangeLabel,
@@ -29,6 +30,7 @@ export default function MyReport() {
   const { status, loading } = useJira();
   const { team } = useTeam();
   const [scope, setScope] = useState('open');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [range, setRange] = useState(DEFAULT_RANGE);
   const [data, setData] = useState(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -67,6 +69,10 @@ export default function MyReport() {
 
   const stats = data?.stats;
   const issues = data?.issues ?? [];
+  const filteredIssues = useMemo(() => {
+    if (statusFilter === 'all') return issues;
+    return issues.filter((i) => i.status === statusFilter);
+  }, [issues, statusFilter]);
   const isOpen = scope === 'open';
   const rangeHint = isDefaultRange(range) ? '' : ` · ${rangeLabel(range)}`;
   const inProgress = stats ? stats.tasks.inProgress + stats.bugs.inProgress : 0;
@@ -83,6 +89,7 @@ export default function MyReport() {
       { label: 'Type', get: (i) => i.issueTypeName || i.type },
       { label: 'Status', get: (i) => i.statusName || i.status },
       { label: 'Priority', get: (i) => i.priorityName || i.priority },
+      { label: 'Time logged', get: (i) => (i.timeSpentSeconds ? formatSpent(i.timeSpentSeconds) : '0h') },
       { label: 'Updated', get: (i) => i.updated || '' },
       { label: 'Link', get: (i) => i.url },
     ];
@@ -274,43 +281,95 @@ export default function MyReport() {
 
       {/* ---- Full issue list ---- */}
       <div className="panel">
-        <div className="panel-header">
-          <h2>My Issues</h2>
-          <span className="panel-hint">
-            {isOpen ? 'Open' : 'All'} issues assigned to you{rangeHint} — click to open in Jira
-          </span>
+        <div className="panel-header my-issues-header">
+          <div>
+            <h2>My Issues</h2>
+            <span className="panel-hint">
+              {isOpen ? 'Open' : 'All'} issues assigned to you{rangeHint} — click to open in Jira
+            </span>
+          </div>
+          <div className="view-toggle" role="tablist" aria-label="Filter by status">
+            {[
+              { id: 'all', label: 'All', count: issues.length },
+              { id: 'todo', label: 'To Do', count: todo },
+              { id: 'in_progress', label: 'In Progress', count: inProgress },
+              { id: 'done', label: 'Done', count: done },
+              { id: 'declined', label: 'Declined', count: declined },
+            ].map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={statusFilter === t.id}
+                className={statusFilter === t.id ? 'active' : ''}
+                onClick={() => setStatusFilter(t.id)}
+              >
+                {t.label} <span className="tab-count">{t.count}</span>
+              </button>
+            ))}
+          </div>
         </div>
         {loadingData && !data ? (
           <div className="page-loading">Loading your issues…</div>
-        ) : issues.length === 0 ? (
+        ) : filteredIssues.length === 0 ? (
           <div className="empty">
-            {isOpen ? 'No open issues assigned to you.' : 'No issues in this range.'}
+            {issues.length === 0
+              ? isOpen
+                ? 'No open issues assigned to you.'
+                : 'No issues in this range.'
+              : 'No issues in this status. Try switching to "All time" at the top if you want to see Done or Declined tasks.'}
           </div>
         ) : (
-          <div className="modal-issue-list">
-            {issues.map((issue) => (
-              <a
-                className="modal-issue"
-                href={issue.url}
-                target="_blank"
-                rel="noreferrer"
-                key={issue.id}
-              >
-                <TypeBadge type={issue.type} />
-                <span className="modal-issue-key">{issue.key}</span>
-                <span className="modal-issue-title">{issue.title}</span>
-                <span className="modal-issue-right">
-                  {issue.statusName && (
-                    <span className="modal-issue-status">● {issue.statusName}</span>
-                  )}
-                  <PriorityBadge priority={issue.priority} />
-                  <StatusBadge status={issue.status} />
-                  {issue.updated && (
-                    <span className="modal-issue-updated">{formatDate(issue.updated)}</span>
-                  )}
-                </span>
-              </a>
-            ))}
+          <div className="modal-issue-list my-issues-list">
+            {filteredIssues.map((issue) => {
+              const spent = issue.timeSpentSeconds || 0;
+              const est = issue.timeEstimateSeconds || 0;
+              const pct = est > 0 ? Math.min(100, Math.round((spent / est) * 100)) : 0;
+              const over = est > 0 && spent > est;
+              return (
+                <a
+                  className="modal-issue"
+                  href={issue.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  key={issue.id}
+                >
+                  <TypeBadge type={issue.type} />
+                  <span className="modal-issue-key">{issue.key}</span>
+                  <span className="modal-issue-title">{issue.title}</span>
+                  <span className="modal-issue-right">
+                    <span
+                      className={`issue-timetrack${spent === 0 && est === 0 ? ' empty' : ''}${over ? ' over' : ''}`}
+                      title={
+                        est > 0
+                          ? `Time tracking: ${formatSpent(spent)} logged / ${formatSpent(est)} estimated`
+                          : spent > 0
+                            ? `Time logged: ${formatSpent(spent)}`
+                            : 'No time logged'
+                      }
+                    >
+                      <i className="fa-regular fa-clock" aria-hidden="true" />
+                      <span>
+                        {spent > 0 ? formatSpent(spent) : '0h'}
+                        {est > 0 ? ` / ${formatSpent(est)}` : ''}
+                      </span>
+                      {est > 0 && (
+                        <span className="issue-timetrack-bar">
+                          <span style={{ width: `${pct}%` }} />
+                        </span>
+                      )}
+                    </span>
+                    {issue.statusName && (
+                      <span className="modal-issue-status">● {issue.statusName}</span>
+                    )}
+                    <PriorityBadge priority={issue.priority} />
+                    <StatusBadge status={issue.status} />
+                    {issue.updated && (
+                      <span className="modal-issue-updated">{formatDate(issue.updated)}</span>
+                    )}
+                  </span>
+                </a>
+              );
+            })}
           </div>
         )}
       </div>
