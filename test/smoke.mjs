@@ -180,7 +180,7 @@ try {
   // My Work page (the logged-in user's own report).
   const mywork = await renderRoute('/my-report', 2000);
   check('My Work route renders', mywork.length > 0 && mywork.includes('My Work'));
-  check('My Work has CSV export', mywork.includes('Export CSV'));
+  check('My Work has Export button', mywork.includes('Export'));
   check('My Work has custom date picker', mywork.includes('Custom'));
 
   // Team page (merged My Team + reports) + nav link.

@@ -7,10 +7,10 @@ import SetupInstructions from '../components/SetupInstructions.jsx';
 import { StatusBadge, PriorityBadge, TypeBadge } from '../components/Badges.jsx';
 import { Donut, HBars, Legend, BUCKET_COLORS, BUCKET_LABELS } from '../components/Charts.jsx';
 import DateRangePicker from '../components/DateRangePicker.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
+import { exportReport } from '../exporters.js';
 import {
   colorFor,
-  toCsvWithMeta,
-  downloadCsv,
   formatDate,
   formatSpent,
   DEFAULT_RANGE,
@@ -24,7 +24,7 @@ import {
  *
  * This is separate from "My Team" (which is only about the teammates you
  * choose) and "Team Reports" (which is only about them). Here you get your
- * own stats, charts, full issue list, date range and CSV export.
+ * own stats, charts, full issue list, date range and Excel/PDF export.
  */
 export default function MyReport() {
   const { status, loading } = useJira();
@@ -63,16 +63,20 @@ export default function MyReport() {
     return () => window.removeEventListener('jira-refresh', onRefresh);
   }, [load, team]);
 
-  if (loading) return <div className="page-loading">Checking Jira connection…</div>;
-  if (!status?.configured || !connected) return <SetupInstructions status={status} />;
-  if (!me) return <div className="page-loading">Loading your Jira account…</div>;
-
+  // NOTE: all hooks must run before the conditional returns below, or the
+  // hook count changes between the loading render and the loaded render
+  // ("Rendered more hooks than during the previous render").
   const stats = data?.stats;
   const issues = data?.issues ?? [];
   const filteredIssues = useMemo(() => {
     if (statusFilter === 'all') return issues;
     return issues.filter((i) => i.status === statusFilter);
   }, [issues, statusFilter]);
+
+  if (loading) return <div className="page-loading">Checking Jira connection…</div>;
+  if (!status?.configured || !connected) return <SetupInstructions status={status} />;
+  if (!me) return <div className="page-loading">Loading your Jira account…</div>;
+
   const isOpen = scope === 'open';
   const rangeHint = isDefaultRange(range) ? '' : ` · ${rangeLabel(range)}`;
   const inProgress = stats ? stats.tasks.inProgress + stats.bugs.inProgress : 0;
@@ -82,7 +86,7 @@ export default function MyReport() {
   const bugStatuses = stats?.bugs?.byStatus ?? [];
   const color = colorFor(me.accountId);
 
-  const exportCsv = () => {
+  const handleExport = (format) => {
     const cols = [
       { label: 'Key', get: (i) => i.key },
       { label: 'Title', get: (i) => i.title },
@@ -93,13 +97,16 @@ export default function MyReport() {
       { label: 'Updated', get: (i) => i.updated || '' },
       { label: 'Link', get: (i) => i.url },
     ];
-    downloadCsv(
-      `my-report-${me.name.replace(/\s+/g, '-')}_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}.csv`,
-      toCsvWithMeta(issues, cols, {
+    exportReport(
+      issues,
+      cols,
+      {
         report: `My Work — ${me.name}`,
         scope: isOpen ? 'Open — to do + in progress only' : 'All — every ticket, every status',
         range: rangeLabel(range),
-      })
+      },
+      `my-report-${me.name.replace(/\s+/g, '-')}_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}`,
+      format
     );
   };
 
@@ -135,9 +142,7 @@ export default function MyReport() {
             </button>
           </div>
           <DateRangePicker value={range} onChange={setRange} />
-          <button className="btn btn-primary" onClick={exportCsv} disabled={!stats}>
-            <i className="fa-solid fa-file-csv" aria-hidden="true" /> Export CSV
-          </button>
+          <ExportMenu primary onSelect={handleExport} disabled={!stats} />
         </div>
       </div>
 

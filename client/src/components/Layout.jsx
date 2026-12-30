@@ -25,7 +25,7 @@ const groups = [
         to: '/my-report',
         label: 'My Work',
         icon: 'fa-user',
-        title: 'My Work: YOUR own Jira issues — stats, charts, every issue and CSV export.',
+        title: 'My Work: YOUR own Jira issues — stats, charts, every issue and Excel/PDF export.',
       },
     ],
   },

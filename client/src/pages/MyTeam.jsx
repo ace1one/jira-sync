@@ -17,10 +17,10 @@ import {
 } from '../components/Charts.jsx';
 import DateRangePicker from '../components/DateRangePicker.jsx';
 import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
+import ExportMenu from '../components/ExportMenu.jsx';
+import { exportReport } from '../exporters.js';
 import {
   colorFor,
-  toCsvWithMeta,
-  downloadCsv,
   DEFAULT_RANGE,
   isDefaultRange,
   rangeLabel,
@@ -92,7 +92,7 @@ export default function MyTeam() {
 
   const members = stats?.members ?? [];
   // Shared member filter (default: everyone) — cards, charts, totals, table
-  // and CSV below all use `shown`, so the filter narrows the whole page.
+  // and export below all use `shown`, so the filter narrows the whole page.
   const shown = members.filter((m) => memberFilter.isShown(m.accountId));
   const isFiltering = memberFilter.mode !== 'all';
   const filterMembers = members.length > 0 ? members : team;
@@ -154,7 +154,7 @@ export default function MyTeam() {
   };
 
   // Overall work report: every assigned ticket (tasks + bugs), all statuses.
-  const exportWorkReport = () => {
+  const handleExport = (format) => {
     const cols = [
       { label: 'Teammate', get: (m) => m.name },
       { label: 'Email', get: (m) => m.email || '' },
@@ -167,14 +167,17 @@ export default function MyTeam() {
       { label: 'Done', get: (m) => m.tasks.done + m.bugs.done },
       { label: 'Declined', get: (m) => m.tasks.declined + m.bugs.declined },
     ];
-    downloadCsv(
-      `team-work-report_all_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}.csv`,
-      toCsvWithMeta(workRows, cols, {
+    exportReport(
+      workRows,
+      cols,
+      {
         report: 'Team work report — every assigned ticket (tasks + bugs)',
         scope: 'All — tasks + bugs, every status',
         range: rangeLabel(range),
         members: isFiltering ? shown.map((m) => m.name).join(', ') : '',
-      })
+      },
+      `team-work-report_all_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}`,
+      format
     );
   };
 
@@ -435,13 +438,11 @@ export default function MyTeam() {
                     <i className="fa-solid fa-table-list" aria-hidden="true" /> Table
                   </button>
                 </div>
-                <button
-                  className="btn btn-sm"
-                  onClick={exportWorkReport}
+                <ExportMenu
+                  small
+                  onSelect={handleExport}
                   disabled={workRows.length === 0}
-                >
-                  <i className="fa-solid fa-file-csv" aria-hidden="true" /> CSV
-                </button>
+                />
               </div>
             </div>
             {!stats ? (

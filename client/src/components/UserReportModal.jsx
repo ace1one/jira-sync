@@ -5,10 +5,10 @@ import Modal from './Modal.jsx';
 import { StatusBadge, PriorityBadge, TypeBadge } from './Badges.jsx';
 import { Donut, HBars, Legend, BUCKET_COLORS, BUCKET_LABELS } from './Charts.jsx';
 import DateRangePicker from './DateRangePicker.jsx';
+import ExportMenu from './ExportMenu.jsx';
+import { exportReport } from '../exporters.js';
 import {
   colorFor,
-  toCsvWithMeta,
-  downloadCsv,
   formatDate,
   DEFAULT_RANGE,
   isDefaultRange,
@@ -18,7 +18,7 @@ import {
 
 /**
  * Personal report for one teammate — wide modal so tickets are easy to read.
- * Open/All scope + date range (presets or custom from/to) + bug charts + CSV.
+ * Open/All scope + date range (presets or custom from/to) + bug charts + export.
  * @param {{ user: { accountId?: string, id?: string, name: string, email?: string }, onClose: () => void }} props
  */
 export default function UserReportModal({ user, onClose }) {
@@ -59,7 +59,7 @@ export default function UserReportModal({ user, onClose }) {
     return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [visibleIssues]);
 
-  const exportCsv = () => {
+  const handleExport = (format) => {
     if (!visibleIssues || !user) return;
     const cols = [
       { label: 'Key', get: (i) => i.key },
@@ -70,15 +70,18 @@ export default function UserReportModal({ user, onClose }) {
       { label: 'Updated', get: (i) => i.updated || '' },
       { label: 'Link', get: (i) => i.url },
     ];
-    downloadCsv(
-      `${user.name.replace(/\s+/g, '-')}-report_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}.csv`,
-      toCsvWithMeta(visibleIssues, cols, {
+    exportReport(
+      visibleIssues,
+      cols,
+      {
         report: `${user.name} — personal report`,
         scope: isOpenScope
           ? 'Open — to do + in progress only'
           : 'All — every ticket, every status',
         range: rangeLabel(range),
-      })
+      },
+      `${user.name.replace(/\s+/g, '-')}-report_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}`,
+      format
     );
   };
 
@@ -133,9 +136,7 @@ export default function UserReportModal({ user, onClose }) {
                 </button>
               </div>
               <DateRangePicker compact value={range} onChange={setRange} />
-              <button className="btn btn-sm" onClick={exportCsv} disabled={!visibleIssues}>
-                <i className="fa-solid fa-file-csv" aria-hidden="true" /> CSV
-              </button>
+              <ExportMenu small onSelect={handleExport} disabled={!visibleIssues} />
             </div>
           </div>
 
