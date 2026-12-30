@@ -120,9 +120,16 @@ export async function jiraFetch(path, { query = {}, method = 'GET', body } = {})
 // inflate the "Done" counts.
 const DECLINED_NAME_RE = /(declin|reject|cancel|wontfix|won'?t ?fix|wont ?do|won'?t ?do)/;
 
+// "Blocked" work is stuck, not merely queued — many Jira workflows leave the
+// Blocked status in the "new"/To Do category, which would otherwise hide it
+// inside the plain To Do count. Give it its own bucket so reports can call it
+// out. Matched by name (Blocked / Blocking / Block); "Unblocked" is excluded.
+const BLOCKED_NAME_RE = /^\s*block(ed|ing)?\b/;
+
 export function bucketStatus(status) {
   const name = (status?.name || '').toLowerCase();
   if (DECLINED_NAME_RE.test(name)) return 'declined';
+  if (BLOCKED_NAME_RE.test(name)) return 'blocked';
   const category = status?.statusCategory?.key;
   if (category === 'done') return 'done';
   if (category === 'indeterminate') return 'in_progress';
@@ -553,12 +560,17 @@ export function computeIssueStats(issues) {
   const tasks = list.filter((i) => i.type !== 'bug');
   const tally = (arr) => ({
     total: arr.length,
-    // "Open" = active work only (To Do + In Progress). Declined/Rejected/
-    // Cancelled items are terminal but NOT completed work, so they are
-    // excluded from both `open` and `done` and counted separately.
-    open: arr.filter((i) => i.status === 'todo' || i.status === 'in_progress').length,
+    // "Open" = unfinished work (To Do + In Progress + Blocked). Declined/
+    // Rejected/Cancelled items are terminal but NOT completed work, so they
+    // are excluded from both `open` and `done` and counted separately.
+    // Blocked is kept inside `open` (it is unfinished work) but also counted
+    // on its own so reports can distinguish "stuck" from plain "to do".
+    open: arr.filter(
+      (i) => i.status === 'todo' || i.status === 'in_progress' || i.status === 'blocked'
+    ).length,
     todo: arr.filter((i) => i.status === 'todo').length,
     inProgress: arr.filter((i) => i.status === 'in_progress').length,
+    blocked: arr.filter((i) => i.status === 'blocked').length,
     done: arr.filter((i) => i.status === 'done').length,
     declined: arr.filter((i) => i.status === 'declined').length,
   });

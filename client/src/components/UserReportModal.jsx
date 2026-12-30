@@ -94,6 +94,7 @@ export default function UserReportModal({ user, onClose }) {
         ).length,
         inProgress: visibleIssues.filter((i) => i.status === 'in_progress').length,
         todo: visibleIssues.filter((i) => i.status === 'todo').length,
+        blocked: visibleIssues.filter((i) => i.status === 'blocked').length,
         done: visibleIssues.filter((i) => i.status === 'done').length,
         declined: visibleIssues.filter((i) => i.status === 'declined').length,
       }
@@ -164,6 +165,12 @@ export default function UserReportModal({ user, onClose }) {
                 <div className="user-stat"><span className="user-stat-num">{stats.bugs}</span><span className="user-stat-label">{isOpenScope ? 'Open Bugs' : 'Total Bugs'}</span></div>
                 <div className="user-stat"><span className="user-stat-num">{stats.inProgress}</span><span className="user-stat-label">In Progress</span></div>
                 <div className="user-stat"><span className="user-stat-num">{stats.todo}</span><span className="user-stat-label">To Do</span></div>
+                {stats.blocked > 0 && (
+                  <div className="user-stat">
+                    <span className="user-stat-num blocked">{stats.blocked}</span>
+                    <span className="user-stat-label" title="Blocked — stuck, needs unblocking">Blocked</span>
+                  </div>
+                )}
                 <div className="user-stat"><span className="user-stat-num">{stats.done}</span><span className="user-stat-label">Done</span></div>
                 {stats.declined > 0 && (
                   <div className="user-stat">
@@ -211,6 +218,9 @@ export default function UserReportModal({ user, onClose }) {
                                 segments: [
                                   { value: stats.todo, color: BUCKET_COLORS.todo, title: `To Do: ${stats.todo}` },
                                   { value: stats.inProgress, color: BUCKET_COLORS.in_progress, title: `In Progress: ${stats.inProgress}` },
+                                  ...(stats.blocked > 0
+                                    ? [{ value: stats.blocked, color: BUCKET_COLORS.blocked, title: `Blocked: ${stats.blocked}` }]
+                                    : []),
                                   { value: stats.done, color: BUCKET_COLORS.done, title: `Done: ${stats.done}` },
                                   ...(stats.declined > 0
                                     ? [{ value: stats.declined, color: BUCKET_COLORS.declined, title: `Declined: ${stats.declined}` }]
@@ -223,6 +233,9 @@ export default function UserReportModal({ user, onClose }) {
                             items={[
                               { label: BUCKET_LABELS.todo, value: stats.todo, color: BUCKET_COLORS.todo },
                               { label: BUCKET_LABELS.in_progress, value: stats.inProgress, color: BUCKET_COLORS.in_progress },
+                              ...(stats.blocked > 0
+                                ? [{ label: BUCKET_LABELS.blocked, value: stats.blocked, color: BUCKET_COLORS.blocked }]
+                                : []),
                               { label: BUCKET_LABELS.done, value: stats.done, color: BUCKET_COLORS.done },
                               ...(stats.declined > 0
                                 ? [{ label: BUCKET_LABELS.declined, value: stats.declined, color: BUCKET_COLORS.declined }]

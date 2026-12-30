@@ -113,11 +113,12 @@ export default function MyTeam() {
       bugs: acc.bugs + m.bugs.total,
       todo: acc.todo + m.tasks.todo + m.bugs.todo,
       inProgress: acc.inProgress + m.tasks.inProgress + m.bugs.inProgress,
+      blocked: acc.blocked + m.tasks.blocked + m.bugs.blocked,
       open: acc.open + m.tasks.open + m.bugs.open,
       done: acc.done + m.tasks.done + m.bugs.done,
       declined: acc.declined + m.tasks.declined + m.bugs.declined,
     }),
-    { assigned: 0, tasks: 0, bugs: 0, todo: 0, inProgress: 0, open: 0, done: 0, declined: 0 }
+    { assigned: 0, tasks: 0, bugs: 0, todo: 0, inProgress: 0, blocked: 0, open: 0, done: 0, declined: 0 }
   );
 
   // Bugs-only totals — these are the numbers the two bug charts show.
@@ -125,10 +126,11 @@ export default function MyTeam() {
     (acc, m) => ({
       todo: acc.todo + m.bugs.todo,
       inProgress: acc.inProgress + m.bugs.inProgress,
+      blocked: acc.blocked + m.bugs.blocked,
       done: acc.done + m.bugs.done,
       declined: acc.declined + m.bugs.declined,
     }),
-    { todo: 0, inProgress: 0, done: 0, declined: 0 }
+    { todo: 0, inProgress: 0, blocked: 0, done: 0, declined: 0 }
   );
 
   // Work report rows: most assigned work first.
@@ -164,6 +166,7 @@ export default function MyTeam() {
       { label: 'All Bugs', get: (m) => m.bugs.total },
       { label: 'Open Bugs', get: (m) => m.bugs.open },
       { label: 'In Progress', get: (m) => m.tasks.inProgress + m.bugs.inProgress },
+      { label: 'Blocked', get: (m) => m.tasks.blocked + m.bugs.blocked },
       { label: 'Done', get: (m) => m.tasks.done + m.bugs.done },
       { label: 'Declined', get: (m) => m.tasks.declined + m.bugs.declined },
     ];
@@ -231,7 +234,9 @@ export default function MyTeam() {
               label="Open"
               value={teamTotals.open}
               iconClass="fa-folder-open"
-              sub={`${teamTotals.todo} to do · ${teamTotals.inProgress} in progress`}
+              sub={`${teamTotals.todo} to do · ${teamTotals.inProgress} in progress${
+                teamTotals.blocked > 0 ? ` · ${teamTotals.blocked} blocked` : ''
+              }`}
             />
             <StatCard
               label="Done"
@@ -287,6 +292,9 @@ export default function MyTeam() {
                           segments={[
                             { label: 'To Do', value: teamTotals.todo, color: BUCKET_COLORS.todo },
                             { label: 'In Progress', value: teamTotals.inProgress, color: BUCKET_COLORS.in_progress },
+                            ...(teamTotals.blocked > 0
+                              ? [{ label: 'Blocked', value: teamTotals.blocked, color: BUCKET_COLORS.blocked }]
+                              : []),
                             { label: 'Done', value: teamTotals.done, color: BUCKET_COLORS.done },
                             { label: 'Declined', value: teamTotals.declined, color: BUCKET_COLORS.declined },
                           ]}
@@ -296,6 +304,9 @@ export default function MyTeam() {
                           items={[
                             { label: 'To Do', value: teamTotals.todo, color: BUCKET_COLORS.todo },
                             { label: 'In Progress', value: teamTotals.inProgress, color: BUCKET_COLORS.in_progress },
+                            ...(teamTotals.blocked > 0
+                              ? [{ label: 'Blocked', value: teamTotals.blocked, color: BUCKET_COLORS.blocked }]
+                              : []),
                             { label: 'Done', value: teamTotals.done, color: BUCKET_COLORS.done },
                             { label: 'Declined', value: teamTotals.declined, color: BUCKET_COLORS.declined },
                           ]}
@@ -309,7 +320,7 @@ export default function MyTeam() {
                   <div className="panel-header">
                     <h2><i className="fa-solid fa-chart-bar" aria-hidden="true" /> Workload</h2>
                     <span className="panel-hint">
-                      tasks + bugs, split by To Do / In Progress / Done / Declined
+                      tasks + bugs, split by To Do / In Progress / Blocked / Done / Declined
                     </span>
                   </div>
                   <div className="chart-body">
@@ -322,14 +333,18 @@ export default function MyTeam() {
                         .map((m) => {
                           const todo = m.tasks.todo + m.bugs.todo;
                           const inProgress = m.tasks.inProgress + m.bugs.inProgress;
+                          const blocked = m.tasks.blocked + m.bugs.blocked;
                           const done = m.tasks.done + m.bugs.done;
                           const declined = m.tasks.declined + m.bugs.declined;
                           return {
                             label: m.name,
-                            value: todo + inProgress + done + declined,
+                            value: todo + inProgress + blocked + done + declined,
                             segments: [
                               { value: todo, color: BUCKET_COLORS.todo, title: `${m.name}: ${todo} to do` },
                               { value: inProgress, color: BUCKET_COLORS.in_progress, title: `${m.name}: ${inProgress} in progress` },
+                              ...(blocked > 0
+                                ? [{ value: blocked, color: BUCKET_COLORS.blocked, title: `${m.name}: ${blocked} blocked` }]
+                                : []),
                               { value: done, color: BUCKET_COLORS.done, title: `${m.name}: ${done} done` },
                               { value: declined, color: BUCKET_COLORS.declined, title: `${m.name}: ${declined} declined` },
                             ],
@@ -340,6 +355,9 @@ export default function MyTeam() {
                       items={[
                         { label: 'To Do', value: teamTotals.todo, color: BUCKET_COLORS.todo },
                         { label: 'In Progress', value: teamTotals.inProgress, color: BUCKET_COLORS.in_progress },
+                        ...(teamTotals.blocked > 0
+                          ? [{ label: 'Blocked', value: teamTotals.blocked, color: BUCKET_COLORS.blocked }]
+                          : []),
                         { label: 'Done', value: teamTotals.done, color: BUCKET_COLORS.done },
                         { label: 'Declined', value: teamTotals.declined, color: BUCKET_COLORS.declined },
                       ]}
@@ -384,7 +402,7 @@ export default function MyTeam() {
               <div className="panel chart-card">
                 <div className="panel-header">
                   <h2><i className="fa-solid fa-bug" aria-hidden="true" /> Bugs per teammate</h2>
-                  <span className="panel-hint">bugs only · split by To Do / In Progress / Done / Declined</span>
+                  <span className="panel-hint">bugs only · split by To Do / In Progress / Blocked / Done / Declined</span>
                 </div>
                 <div className="chart-body">
                   <HBars
@@ -396,6 +414,9 @@ export default function MyTeam() {
                         segments: [
                           { value: m.bugs.todo, color: BUCKET_COLORS.todo, title: `${m.name}: ${m.bugs.todo} to do` },
                           { value: m.bugs.inProgress, color: BUCKET_COLORS.in_progress, title: `${m.name}: ${m.bugs.inProgress} in progress` },
+                          ...(m.bugs.blocked > 0
+                            ? [{ value: m.bugs.blocked, color: BUCKET_COLORS.blocked, title: `${m.name}: ${m.bugs.blocked} blocked` }]
+                            : []),
                           { value: m.bugs.done, color: BUCKET_COLORS.done, title: `${m.name}: ${m.bugs.done} done` },
                           { value: m.bugs.declined, color: BUCKET_COLORS.declined, title: `${m.name}: ${m.bugs.declined} declined` },
                         ],
@@ -405,6 +426,9 @@ export default function MyTeam() {
                     items={[
                       { label: 'To Do', value: bugTotals.todo, color: BUCKET_COLORS.todo },
                       { label: 'In Progress', value: bugTotals.inProgress, color: BUCKET_COLORS.in_progress },
+                      ...(bugTotals.blocked > 0
+                        ? [{ label: 'Blocked', value: bugTotals.blocked, color: BUCKET_COLORS.blocked }]
+                        : []),
                       { label: 'Done', value: bugTotals.done, color: BUCKET_COLORS.done },
                       { label: 'Declined', value: bugTotals.declined, color: BUCKET_COLORS.declined },
                     ]}
@@ -458,6 +482,7 @@ export default function MyTeam() {
                   const color = colorFor(m.accountId);
                   const inProgress = m.tasks.inProgress + m.bugs.inProgress;
                   const todo = m.tasks.todo + m.bugs.todo;
+                  const blocked = m.tasks.blocked + m.bugs.blocked;
                   return (
                     <div
                       className="team-card"
@@ -508,6 +533,7 @@ export default function MyTeam() {
                       </div>
                       <div className="team-card-status">
                         {inProgress} in progress · {todo} to do
+                        {blocked > 0 ? ` · ${blocked} blocked` : ''}
                       </div>
                       {m.error && (
                         <div className="team-card-error" title={m.error}>
@@ -548,6 +574,7 @@ export default function MyTeam() {
                       const open = m.tasks.open + m.bugs.open;
                       const todo = m.tasks.todo + m.bugs.todo;
                       const inProgress = m.tasks.inProgress + m.bugs.inProgress;
+                      const blocked = m.tasks.blocked + m.bugs.blocked;
                       const done = m.tasks.done + m.bugs.done;
                       const declined = m.tasks.declined + m.bugs.declined;
                       return (
@@ -567,7 +594,7 @@ export default function MyTeam() {
                             </span>
                           </td>
                           <td className="num">
-                            <span className={open > 0 ? 'chip chip-open' : 'chip chip-zero'} title="Open work (to do + in progress)">
+                            <span className={open > 0 ? 'chip chip-open' : 'chip chip-zero'} title="Open work (to do + in progress + blocked)">
                               {open}
                             </span>
                           </td>
@@ -594,6 +621,11 @@ export default function MyTeam() {
                                   {todo > 0 && <span className="bd-chip bd-todo">To Do · {todo}</span>}
                                   {inProgress > 0 && (
                                     <span className="bd-chip bd-in_progress">In Progress · {inProgress}</span>
+                                  )}
+                                  {blocked > 0 && (
+                                    <span className="bd-chip bd-blocked" title="Blocked — stuck, needs unblocking">
+                                      Blocked · {blocked}
+                                    </span>
                                   )}
                                   {done > 0 && <span className="bd-chip bd-done">Done · {done}</span>}
                                   {declined > 0 && (

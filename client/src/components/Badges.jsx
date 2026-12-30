@@ -3,6 +3,7 @@ import React from 'react';
 export const STATUS_META = {
   todo: { label: 'To Do', className: 'status-todo' },
   in_progress: { label: 'In Progress', className: 'status-progress' },
+  blocked: { label: 'Blocked', className: 'status-blocked' },
   done: { label: 'Done', className: 'status-done' },
   declined: { label: 'Declined', className: 'status-declined' },
 };

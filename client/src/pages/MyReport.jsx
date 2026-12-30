@@ -81,6 +81,7 @@ export default function MyReport() {
   const rangeHint = isDefaultRange(range) ? '' : ` · ${rangeLabel(range)}`;
   const inProgress = stats ? stats.tasks.inProgress + stats.bugs.inProgress : 0;
   const todo = stats ? stats.tasks.todo + stats.bugs.todo : 0;
+  const blocked = stats ? stats.tasks.blocked + stats.bugs.blocked : 0;
   const done = stats ? stats.tasks.done + stats.bugs.done : 0;
   const declined = stats ? stats.tasks.declined + stats.bugs.declined : 0;
   const bugStatuses = stats?.bugs?.byStatus ?? [];
@@ -183,6 +184,11 @@ export default function MyReport() {
               <span className="chip chip-zero" title="To do">
                 {todo} to do
               </span>
+              {blocked > 0 && (
+                <span className="chip chip-blocked" title="Blocked — stuck, needs unblocking">
+                  {blocked} blocked
+                </span>
+              )}
               <span className="chip chip-task" title="Done">
                 {done} done
               </span>
@@ -230,7 +236,7 @@ export default function MyReport() {
           <div className="panel chart-card">
             <div className="panel-header">
               <h2><i className="fa-solid fa-chart-pie" aria-hidden="true" /> My work status</h2>
-              <span className="panel-hint">To Do / In Progress / Done</span>
+              <span className="panel-hint">To Do / In Progress / Blocked / Done</span>
             </div>
             <div className="chart-body">
               <HBars
@@ -245,6 +251,15 @@ export default function MyReport() {
                         color: BUCKET_COLORS.in_progress,
                         title: `In Progress: ${inProgress}`,
                       },
+                      ...(blocked > 0
+                        ? [
+                            {
+                              value: blocked,
+                              color: BUCKET_COLORS.blocked,
+                              title: `Blocked: ${blocked}`,
+                            },
+                          ]
+                        : []),
                       { value: done, color: BUCKET_COLORS.done, title: `Done: ${done}` },
                       ...(declined > 0
                         ? [
@@ -267,6 +282,15 @@ export default function MyReport() {
                     value: inProgress,
                     color: BUCKET_COLORS.in_progress,
                   },
+                  ...(blocked > 0
+                    ? [
+                        {
+                          label: BUCKET_LABELS.blocked,
+                          value: blocked,
+                          color: BUCKET_COLORS.blocked,
+                        },
+                      ]
+                    : []),
                   { label: BUCKET_LABELS.done, value: done, color: BUCKET_COLORS.done },
                   ...(declined > 0
                     ? [
@@ -298,6 +322,7 @@ export default function MyReport() {
               { id: 'all', label: 'All', count: issues.length },
               { id: 'todo', label: 'To Do', count: todo },
               { id: 'in_progress', label: 'In Progress', count: inProgress },
+              { id: 'blocked', label: 'Blocked', count: blocked },
               { id: 'done', label: 'Done', count: done },
               { id: 'declined', label: 'Declined', count: declined },
             ].map((t) => (

@@ -4,6 +4,7 @@ import React from 'react';
 export const BUCKET_COLORS = {
   todo: '#64748b',
   in_progress: '#38bdf8',
+  blocked: '#fb923c', // Blocked / stuck — unfinished but not moving (orange, distinct from the amber "open" chip)
   done: '#4ade80',
   declined: '#fb7185', // Declined / Rejected / Cancelled — terminal, NOT done
 };
@@ -11,6 +12,7 @@ export const BUCKET_COLORS = {
 export const BUCKET_LABELS = {
   todo: 'To Do',
   in_progress: 'In Progress',
+  blocked: 'Blocked',
   done: 'Done',
   declined: 'Declined',
 };

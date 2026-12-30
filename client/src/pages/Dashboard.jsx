@@ -70,7 +70,8 @@ export default function Dashboard() {
     const ms = (stats?.members ?? []).filter((m) => memberFilter.isShown(m.accountId));
     return [...ms].sort((a, b) => {
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
-      const act = (m) => m.tasks.inProgress + m.bugs.inProgress + m.tasks.todo + m.bugs.todo;
+      const act = (m) =>
+        m.tasks.inProgress + m.bugs.inProgress + m.tasks.todo + m.bugs.todo + m.tasks.blocked + m.bugs.blocked;
       return act(b) - act(a);
     });
   }, [stats, memberFilter]);
@@ -177,6 +178,12 @@ export default function Dashboard() {
                 <span className="home-me-num">{myStats.tasks.todo + myStats.bugs.todo}</span>
                 <span className="home-me-label">to do</span>
               </div>
+              {myStats.tasks.blocked + myStats.bugs.blocked > 0 && (
+                <div className="home-me-stat">
+                  <span className="home-me-num">{myStats.tasks.blocked + myStats.bugs.blocked}</span>
+                  <span className="home-me-label">blocked</span>
+                </div>
+              )}
             </>
           ) : (
             <div className="page-loading">Loading your work…</div>
@@ -203,6 +210,7 @@ export default function Dashboard() {
                   <th>Person</th>
                   <th className="num">In progress</th>
                   <th className="num">To do</th>
+                  <th className="num">Blocked</th>
                   <th className="num">Open tasks</th>
                   <th className="num">Open bugs</th>
                 </tr>
@@ -228,6 +236,15 @@ export default function Dashboard() {
                       </td>
                       <td className="num">{m.tasks.inProgress + m.bugs.inProgress}</td>
                       <td className="num">{m.tasks.todo + m.bugs.todo}</td>
+                      <td className="num">
+                        {m.tasks.blocked + m.bugs.blocked > 0 ? (
+                          <span className="chip chip-blocked" title="Blocked — stuck, needs unblocking">
+                            {m.tasks.blocked + m.bugs.blocked}
+                          </span>
+                        ) : (
+                          0
+                        )}
+                      </td>
                       <td className="num">
                         <span className={m.tasks.open > 0 ? 'chip chip-task' : 'chip chip-zero'}>
                           {m.tasks.open}
