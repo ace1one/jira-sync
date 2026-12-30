@@ -76,7 +76,7 @@ export default function UserReportModal({ user, onClose }) {
       {
         report: `${user.name} — personal report`,
         scope: isOpenScope
-          ? 'Open — to do + in progress only'
+          ? 'Open — to do + in progress + blocked only'
           : 'All — every ticket, every status',
         range: rangeLabel(range),
       },
@@ -154,7 +154,7 @@ export default function UserReportModal({ user, onClose }) {
                     className="user-stat-label"
                     title={
                       isOpenScope
-                        ? 'Open tickets (to do + in progress) — same as the table "Open" column'
+                        ? 'Open tickets (to do + in progress + blocked) — same as the table "Open" column'
                         : 'All tickets (tasks + bugs) — same as the table "Assigned" column'
                     }
                   >

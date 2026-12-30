@@ -103,7 +103,7 @@ export default function MyReport() {
       cols,
       {
         report: `My Work — ${me.name}`,
-        scope: isOpen ? 'Open — to do + in progress only' : 'All — every ticket, every status',
+        scope: isOpen ? 'Open — to do + in progress + blocked only' : 'All — every ticket, every status',
         range: rangeLabel(range),
       },
       `my-report-${me.name.replace(/\s+/g, '-')}_${scope}_${rangeSlug(range)}_${new Date().toISOString().slice(0, 10)}`,

@@ -165,6 +165,7 @@ export default function MyTeam() {
       { label: 'Open Tasks', get: (m) => m.tasks.open },
       { label: 'All Bugs', get: (m) => m.bugs.total },
       { label: 'Open Bugs', get: (m) => m.bugs.open },
+      { label: 'To Do', get: (m) => m.tasks.todo + m.bugs.todo },
       { label: 'In Progress', get: (m) => m.tasks.inProgress + m.bugs.inProgress },
       { label: 'Blocked', get: (m) => m.tasks.blocked + m.bugs.blocked },
       { label: 'Done', get: (m) => m.tasks.done + m.bugs.done },
@@ -558,12 +559,13 @@ export default function MyTeam() {
                     <tr>
                       <th>Teammate</th>
                       <th className="num" title="All tickets (tasks + bugs)">Assigned</th>
-                      <th className="num" title="Open work (to do + in progress)">Open</th>
+                      <th className="num" title="Open work (to do + in progress + blocked)">Open</th>
+                      <th className="num" title="Not started yet">To Do</th>
                       <th className="num" title="Tickets being worked on now">In Progress</th>
+                      <th className="num" title="Blocked — stuck, needs unblocking">Blocked</th>
                       <th className="num" title="Done — all tickets (tasks + bugs)">Done</th>
                       <th className="num" title="Declined — all tickets (tasks + bugs)">Declined</th>
                       <th className="num" title="Bugs only"><i className="fa-solid fa-bug" aria-hidden="true" /> Bugs</th>
-                      <th>Status Breakdown</th>
                       <th className="row-remove-col" title="Remove from team" />
                     </tr>
                   </thead>
@@ -598,7 +600,15 @@ export default function MyTeam() {
                               {open}
                             </span>
                           </td>
+                          <td className="num">{todo}</td>
                           <td className="num">{inProgress}</td>
+                          <td className="num">
+                            {blocked > 0 ? (
+                              <span className="chip chip-blocked" title="Blocked — stuck, needs unblocking">{blocked}</span>
+                            ) : (
+                              0
+                            )}
+                          </td>
                           <td className="num">{done}</td>
                           <td className="num">
                             {declined > 0 ? (
@@ -611,29 +621,6 @@ export default function MyTeam() {
                             <span className={m.bugs.total > 0 ? 'chip chip-bug' : 'chip chip-zero'} title={`${m.bugs.open} open · ${m.bugs.done} done`}>
                               {m.bugs.total}
                             </span>
-                          </td>
-                          <td>
-                            <div className="bd-chips">
-                              {assigned === 0 ? (
-                                <span className="bd-chip bd-none">No tickets</span>
-                              ) : (
-                                <>
-                                  {todo > 0 && <span className="bd-chip bd-todo">To Do · {todo}</span>}
-                                  {inProgress > 0 && (
-                                    <span className="bd-chip bd-in_progress">In Progress · {inProgress}</span>
-                                  )}
-                                  {blocked > 0 && (
-                                    <span className="bd-chip bd-blocked" title="Blocked — stuck, needs unblocking">
-                                      Blocked · {blocked}
-                                    </span>
-                                  )}
-                                  {done > 0 && <span className="bd-chip bd-done">Done · {done}</span>}
-                                  {declined > 0 && (
-                                    <span className="bd-chip bd-declined">Declined · {declined}</span>
-                                  )}
-                                </>
-                              )}
-                            </div>
                           </td>
                           <td className="row-remove">
                             <button
@@ -663,9 +650,15 @@ export default function MyTeam() {
                         <strong>{teamTotals.open}</strong>
                       </td>
                       <td className="num">
+                        <strong>{teamTotals.todo}</strong>
+                      </td>
+                      <td className="num">
                         <strong>
                           {teamTotals.inProgress}
                         </strong>
+                      </td>
+                      <td className="num">
+                        <strong>{teamTotals.blocked}</strong>
                       </td>
                       <td className="num">
                         <strong>{teamTotals.done}</strong>
@@ -676,7 +669,6 @@ export default function MyTeam() {
                       <td className="num">
                         <strong>{allBugs}</strong>
                       </td>
-                      <td />
                       <td />
                     </tr>
                   </tfoot>
