@@ -1,5 +1,5 @@
 {
-  "name": "team-board-tracker",
+  "name": "jiraConnect",
   "version": "1.0.0",
   "private": true,
   "description": "Track teammate project boards, tasks, and bugs with a live dashboard.",

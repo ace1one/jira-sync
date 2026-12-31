@@ -1,4 +1,4 @@
-# 📋 Jira Board Tracker
+# 📋 jiraConnect
 
 A full-stack web app that connects to your **real Jira Cloud** site and shows your teammates' **project boards**, **task counts**, and **bug counts** at a glance — straight from the Jira REST API.
 

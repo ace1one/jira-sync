@@ -91,8 +91,7 @@ export default function Layout({ children }) {
             </svg>
           </span>
           <div>
-            <div className="brand-title">Jira Board</div>
-            <div className="brand-sub">Tracker</div>
+            <div className="brand-title">jiraConnect</div>
           </div>
         </div>
 
