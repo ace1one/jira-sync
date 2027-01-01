@@ -77,14 +77,33 @@ export default function TeamTicketReport({ range }) {
   const groups = allGroups.filter((m) => memberFilter.isShown(m.accountId));
   const isFiltering = memberFilter.mode !== 'all';
 
-  const ticketRows = groups.flatMap((m) => m.issues.map((i) => ({ member: m, issue: i })));
+  const issueCount = groups.reduce((a, m) => a + m.issues.length, 0);
 
   const handleExport = (format) => {
-    if (ticketRows.length === 0) return;
+    if (issueCount === 0) return;
+    // Grouped layout — same as the table on screen: each teammate gets ONE
+    // header row (name + their counts), and their tickets sit below it.
+    const grouped = [];
+    for (const m of groups) {
+      if (m.issues.length === 0) continue;
+      const st = m.stats;
+      const total = st.tasks.total + st.bugs.total;
+      const blocked = st.tasks.blocked + st.bugs.blocked;
+      const open = st.tasks.open + st.bugs.open;
+      const done = st.tasks.done + st.bugs.done;
+      const declined = st.tasks.declined + st.bugs.declined;
+      grouped.push({
+        _group: true,
+        label: `${m.name} — ${total} tickets · ${st.tasks.total} tasks · ${st.bugs.total} bugs · ${blocked} blocked · ${open} open · ${done} done${
+          declined > 0 ? ` · ${declined} declined` : ''
+        }`,
+      });
+      for (const issue of m.issues) grouped.push({ member: m, issue });
+    }
     const cols = [
-      { label: 'Teammate', get: (r) => r.member.name },
       // The ticket key is the clickable link — it opens the issue in Jira
-      // from both the Excel and the PDF export.
+      // from both the Excel and the PDF export. The teammate is the group
+      // header row, not a repeated column.
       { label: 'Ticket', get: (r) => r.issue.key, href: (r) => r.issue.url },
       { label: 'Title', get: (r) => r.issue.title },
       { label: 'Type', get: (r) => r.issue.issueTypeName || r.issue.type },
@@ -94,7 +113,7 @@ export default function TeamTicketReport({ range }) {
       { label: 'Updated', get: (r) => r.issue.updated || '' },
     ];
     exportReport(
-      ticketRows,
+      grouped,
       cols,
       {
         report: 'Team ticket report — every ticket, grouped by teammate',
@@ -138,7 +157,7 @@ export default function TeamTicketReport({ range }) {
               All
             </button>
           </div>
-          <ExportMenu small onSelect={handleExport} disabled={ticketRows.length === 0} />
+          <ExportMenu small onSelect={handleExport} disabled={issueCount === 0} />
         </div>
       </div>
 

@@ -9,6 +9,11 @@
  * columns: { label: string, get?: (row) => any, key?: string, href?: (row) => string }[]
  *          columns with an `href` getter render their cells as CLICKABLE LINKS:
  *          a real Excel hyperlink in .xlsx, a clickable link in the PDF.
+ *
+ * rows may include GROUP HEADER rows: `{ _group: true, label: string }`. A
+ * group row renders as ONE full-width header row (merged across all columns
+ * in Excel; a bold, filled spanning cell in the PDF) with the teammate's
+ * data rows below it — mirroring the grouped table on the Team page.
  * meta:    { report?: string, scope?: string, range?: string, members?: string }
  */
 
@@ -27,12 +32,6 @@ function cellValue(col, row) {
   return v == null ? '' : String(v);
 }
 
-function toAoa(rows, columns) {
-  const header = columns.map((c) => c.label);
-  const body = rows.map((row) => columns.map((c) => cellValue(c, row)));
-  return { header, body };
-}
-
 /** Browser file download via Blob — same proven path the app's CSV export uses. */
 function downloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
@@ -48,14 +47,29 @@ function downloadBlob(filename, blob) {
 /** Real .xlsx workbook: metadata block on top, blank separator, then the table. */
 export async function downloadExcel(rows, columns, meta, fileBase) {
   const XLSX = await import('xlsx');
-  const { header, body } = toAoa(rows, columns);
+  const header = columns.map((c) => c.label);
   const aoa = [];
   for (const [k, v] of metaPairs(meta)) aoa.push([k, String(v)]);
   aoa.push([]);
   aoa.push(header);
-  aoa.push(...body);
+  // Group header rows become a single cell merged across the whole table —
+  // the teammate name + counts sit above that person's ticket rows.
+  const merges = [];
+  const dataStart = aoa.length; // first data row in the sheet
+  rows.forEach((row, i) => {
+    if (row && row._group) {
+      aoa.push([row.label || '']);
+      merges.push({
+        s: { r: dataStart + i, c: 0 },
+        e: { r: dataStart + i, c: Math.max(0, columns.length - 1) },
+      });
+    } else {
+      aoa.push(columns.map((c) => cellValue(c, row)));
+    }
+  });
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
+  if (merges.length > 0) ws['!merges'] = merges;
   // Reasonable column widths — wide for the free-text columns.
   ws['!cols'] = columns.map((c) => ({
     wch: c.label === 'Title' ? 52 : c.label === 'Link' ? 46 : Math.max(12, c.label.length + 4),
@@ -63,10 +77,10 @@ export async function downloadExcel(rows, columns, meta, fileBase) {
 
   // Columns with an href getter get a REAL Excel hyperlink on every data
   // cell (e.g. the ticket key opens the issue in Jira when clicked).
-  const dataStart = metaPairs(meta).length + 2; // meta rows + blank + header
   columns.forEach((col, c) => {
     if (!col.href) return;
     rows.forEach((row, r) => {
+      if (row && row._group) return;
       const url = col.href(row);
       if (!url) return;
       const addr = XLSX.utils.encode_cell({ r: dataStart + r, c });
@@ -96,7 +110,21 @@ export async function downloadPdf(rows, columns, meta, fileBase) {
   // Vite's CJS interop exposes the plugin as `default`; Node's interop wraps
   // it one level deeper (`default.default`). Support both shapes.
   const autoTable = autotableMod.default?.default ?? autotableMod.default;
-  const { header, body } = toAoa(rows, columns);
+  const header = columns.map((c) => c.label);
+  // Group header rows become ONE spanning cell (bold, filled) across the
+  // whole table; normal rows are stringified per column.
+  const body = rows.map((row) => {
+    if (row && row._group) {
+      return [
+        {
+          content: row.label || '',
+          colSpan: columns.length,
+          styles: { fontStyle: 'bold', fillColor: [203, 213, 225], textColor: [15, 23, 42] },
+        },
+      ];
+    }
+    return columns.map((c) => cellValue(c, row));
+  });
   // autoTable's body rows are the STRINGIFIED rows above — `row.raw` in the
   // hooks is one of those arrays, not the original data objects. Map each
   // serialized row back to its source object so href getters resolve. (The
@@ -137,6 +165,8 @@ export async function downloadPdf(rows, columns, meta, fileBase) {
       const col = columns[data.column.index];
       if (!col?.href) return;
       const original = originalRowByRaw.get(data.row.raw);
+      // Group header rows are styled spans, not ticket rows — never linkify.
+      if (!original || original._group) return;
       const url = original ? col.href(original) : null;
       if (!url) return;
       const cell = data.cell;
