@@ -97,6 +97,13 @@ export async function downloadPdf(rows, columns, meta, fileBase) {
   // it one level deeper (`default.default`). Support both shapes.
   const autoTable = autotableMod.default?.default ?? autotableMod.default;
   const { header, body } = toAoa(rows, columns);
+  // autoTable's body rows are the STRINGIFIED rows above — `row.raw` in the
+  // hooks is one of those arrays, not the original data objects. Map each
+  // serialized row back to its source object so href getters resolve. (The
+  // array identity survives page splits: autoTable reuses the same array for
+  // the remainder row of a row split across pages — whose hook row has
+  // index -1, so `rows[row.index]` alone is not enough.)
+  const originalRowByRaw = new Map(body.map((rowArr, i) => [rowArr, rows[i]]));
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   const margin = 40;
 
@@ -128,15 +135,19 @@ export async function downloadPdf(rows, columns, meta, fileBase) {
     didDrawCell: (data) => {
       if (data.section !== 'body') return;
       const col = columns[data.column.index];
-      const url = col?.href?.(rows[data.row.index]);
+      if (!col?.href) return;
+      const original = originalRowByRaw.get(data.row.raw);
+      const url = original ? col.href(original) : null;
       if (!url) return;
       const cell = data.cell;
       const pos = cell.getTextPos();
-      // Cover the default-drawn text with the row's background color.
-      doc.setFillColor(...(data.row.index % 2 === 1 ? [241, 245, 249] : [255, 255, 255]));
+      // Cover the default-drawn text with the cell's own background (striped
+      // rows keep their fill; plain rows are covered with white).
+      const fill = Array.isArray(cell.styles?.fillColor) ? cell.styles.fillColor : [255, 255, 255];
+      doc.setFillColor(...fill);
       doc.rect(cell.x, cell.y, cell.width, cell.height, 'F');
       // Draw the clickable link text in link blue with an underline.
-      const text = String(body[data.row.index][data.column.index] ?? '');
+      const text = Array.isArray(cell.text) ? cell.text.join(' ') : String(cell.text ?? '');
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(29, 78, 216);
       doc.textWithLink(text, pos.x, pos.y, { url });
