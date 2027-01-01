@@ -52,6 +52,18 @@ export const teamApi = {
       teamHeader()
     );
   },
+  // Grouped ticket report: every ticket (tasks + bugs) assigned to each team
+  // member, grouped per member — the Team page's group-wise report table.
+  // scope: 'all' (default) | 'open'; range as in stats(); opts.me includes
+  // the logged-in Jira user.
+  report: (scope = 'all', range = {}, opts = {}) => {
+    const q = rangeQuery(range);
+    return request(
+      `/team/report?scope=${scope}&${q}${opts.me ? '&me=1' : ''}`,
+      {},
+      teamHeader()
+    );
+  },
   // Boards where team members have open work. opts.me: include the
   // logged-in user's open work too.
   teamBoards: (opts = {}) =>

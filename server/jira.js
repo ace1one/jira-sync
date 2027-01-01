@@ -601,11 +601,11 @@ export function computeIssueStats(issues) {
  *        Jira user (the .env account) as the first member — the client badges
  *        that row "you" via `meAccountId` / `isMe`.
  */
-export async function getTeamStats(team, scope = 'all', range = 0, { includeMe = false } = {}) {
+// Shared member resolution for the team report endpoints: optionally prepend
+// the logged-in Jira user (the account entered in the app's connection
+// drawer) so "me"-inclusive reports count you as the first member.
+async function resolveReportMembers(team, includeMe) {
   const baseMembers = team || [];
-  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
-
-  // Optionally prepend the logged-in user so the dashboard includes "me".
   let members = baseMembers;
   let meAccountId = null;
   if (includeMe) {
@@ -624,9 +624,15 @@ export async function getTeamStats(team, scope = 'all', range = 0, { includeMe =
         ];
       }
     } catch (err) {
-      console.warn(`Could not prepend current user for stats: ${err.message}`);
+      console.warn(`Could not prepend current user for team report: ${err.message}`);
     }
   }
+  return { members, meAccountId };
+}
+
+export async function getTeamStats(team, scope = 'all', range = 0, { includeMe = false } = {}) {
+  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
+  const { members, meAccountId } = await resolveReportMembers(team, includeMe);
 
   const key = `team_stats_${scope}_${r.days}_${r.from}_${r.to}_${includeMe ? 'me_' : ''}${members
     .map((m) => m.accountId)
@@ -657,6 +663,60 @@ export async function getTeamStats(team, scope = 'all', range = 0, { includeMe =
       { tasks: 0, openTasks: 0, bugs: 0, openBugs: 0, doneBugs: 0, declinedTasks: 0, declinedBugs: 0 }
     );
     return { scope, days: r.days, from: r.from, to: r.to, members: list, totals };
+  }, 5 * 60 * 1000);
+}
+
+/**
+ * Grouped ticket report for the team: EVERY issue assigned to each team
+ * member (tasks + bugs), grouped per member — the ticket-level view behind
+ * the Team page's group-wise report table. Same scope/range semantics as
+ * getTeamStats, so the numbers always line up with the Team page cards.
+ * @param {{ accountId: string }[]} team
+ * @param {'open'|'all'} scope 'all' = every ticket, every status (default)
+ * @param {number|{ days?: number, from?: string, to?: string }} [range]
+ *        last N days (number) or a custom { from, to } "YYYY-MM-DD" range
+ * @param {{ includeMe?: boolean }} [opts] includeMe: also include the logged-in
+ *        Jira user as the first member (badged "you" by the client).
+ */
+export async function getTeamIssueReport(team, scope = 'all', range = 0, { includeMe = false } = {}) {
+  const r = normalizeRange(typeof range === 'number' ? { days: range } : range);
+  const { members, meAccountId } = await resolveReportMembers(team, includeMe);
+
+  const key = `team_report_${scope}_${r.days}_${r.from}_${r.to}_${includeMe ? 'me_' : ''}${members
+    .map((m) => m.accountId)
+    .sort()
+    .join('|')}`;
+  return cached(key, async () => {
+    const list = await Promise.all(
+      members.map(async (m) => {
+        try {
+          const issues = await getUserIssues(m.accountId, scope, r);
+          return {
+            accountId: m.accountId,
+            name: m.name,
+            email: m.email || null,
+            avatarUrl: m.avatarUrl || null,
+            isMe: m.accountId === meAccountId,
+            error: null,
+            stats: computeIssueStats(issues),
+            issues,
+          };
+        } catch (err) {
+          console.warn(`Could not fetch issues for ${m.name || m.accountId}: ${err.message}`);
+          return {
+            accountId: m.accountId,
+            name: m.name,
+            email: m.email || null,
+            avatarUrl: m.avatarUrl || null,
+            isMe: m.accountId === meAccountId,
+            error: err.message,
+            stats: computeIssueStats([]),
+            issues: [],
+          };
+        }
+      })
+    );
+    return { scope, days: r.days, from: r.from, to: r.to, members: list };
   }, 5 * 60 * 1000);
 }
 

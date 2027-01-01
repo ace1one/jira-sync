@@ -109,6 +109,7 @@ for (const path of [
   '/api/team',
   '/api/team/stats?scope=open&days=0',
   '/api/team/stats?scope=all&days=0',
+  '/api/team/report?scope=all&days=0',
   '/api/team/boards',
   '/api/jira/team-worklogs?days=30&me=1',
   `/api/jira/standup?since=${encodeURIComponent(new Date(Date.now() - 24 * 3600 * 1000).toISOString())}`,
@@ -159,7 +160,7 @@ try {
   check('App mounts on /', home.length > 0);
   // Note: "&" is HTML-escaped to "&amp;" in innerHTML.
   check('Sidebar nav present', home.includes('Dashboard') && home.includes('Browse'));
-  check('Brand present', home.includes('Jira Board'));
+  check('Brand present', home.includes('jiraConnect'));
   check('Standup card present', home.includes('Since your last visit'));
 
   // The new simple Dashboard overview.
@@ -189,6 +190,7 @@ try {
   check('Sidebar has Team link', home.includes('Team'));
   check('Team Members panel present', team.includes('Team Members'));
   check('Grid/Table view toggle present', team.includes('Grid') && team.includes('Table'));
+  check('Ticket Report panel present', team.includes('Ticket Report'));
 
   // Work Log page (separate): by member / summary / calendar views + member filter.
   const worklog = await renderRoute('/work-log', 2500);

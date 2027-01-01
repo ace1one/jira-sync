@@ -18,6 +18,7 @@ import {
 import DateRangePicker from '../components/DateRangePicker.jsx';
 import MemberMultiSelect from '../components/MemberMultiSelect.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
+import TeamTicketReport from '../components/TeamTicketReport.jsx';
 import { exportReport } from '../exporters.js';
 import {
   colorFor,
@@ -678,6 +679,10 @@ export default function MyTeam() {
           </div>
         </>
       )}
+
+      {/* Group-wise ticket report: every ticket per teammate, with Excel/PDF
+          export. Follows the page's date range and the shared member filter. */}
+      <TeamTicketReport range={range} />
 
       <AddMemberModal open={addOpen} onClose={() => setAddOpen(false)} />
       <UserReportModal user={reportUser} onClose={() => setReportUser(null)} />

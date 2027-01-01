@@ -4122,3 +4122,112 @@ tr.row-me:hover td {
     display: none;
   }
 }
+
+/* ---------- Ticket report (group-wise, Team page) ---------- */
+.ticket-report-panel .panel-header h2 {
+  background: linear-gradient(90deg, #60a5fa, #a78bfa);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ticket-report .report-group-row td {
+  padding: 10px 22px;
+  background: rgba(148, 163, 184, 0.09);
+  border-bottom: 1px solid var(--border-strong);
+  cursor: pointer;
+}
+
+.ticket-report .report-group-row:hover td {
+  background: rgba(148, 163, 184, 0.15);
+}
+
+.report-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.report-group-caret {
+  color: var(--text-faint);
+  font-size: 12px;
+  width: 14px;
+  text-align: center;
+}
+
+.report-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.report-group-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip-you {
+  background: rgba(88, 166, 255, 0.15);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(88, 166, 255, 0.35);
+  font-size: 10.5px;
+  padding: 1px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ticket-report .report-empty-row td {
+  color: var(--text-faint);
+  font-size: 13px;
+  padding: 10px 22px 14px 48px;
+}
+
+.ticket-report .report-ticket-row td {
+  padding: 9px 22px;
+  font-size: 13.5px;
+}
+
+.report-ticket-key {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.report-ticket-key:hover {
+  text-decoration: underline;
+}
+
+.report-ticket-title {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-ticket-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.report-ticket-status-name {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.report-ticket-project,
+.report-ticket-updated {
+  color: var(--text-faint);
+  font-size: 12.5px;
+  white-space: nowrap;
+}

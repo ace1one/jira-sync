@@ -315,6 +315,21 @@ app.get('/api/team/stats', async (req, res) => {
   }
 });
 
+// Grouped ticket report: every ticket (tasks + bugs) assigned to each team
+// member, grouped per member — the ticket-level view behind the Team page's
+// group-wise report. Same scope/range semantics as /api/team/stats; me=1
+// also includes the logged-in Jira user as the first member.
+app.get('/api/team/report', async (req, res) => {
+  try {
+    const scope = req.query.scope === 'open' ? 'open' : 'all';
+    const range = parseRangeQuery(req.query);
+    const includeMe = req.query.me === '1';
+    ok(res, await jira.getTeamIssueReport(getTeam(), scope, range, { includeMe }));
+  } catch (err) {
+    bad(res, err.message, err.statusCode || 500);
+  }
+});
+
 // Boards where team members have open work ("my assigned boards").
 // me=1: also include the logged-in user's open work.
 app.get('/api/team/boards', async (req, res) => {
