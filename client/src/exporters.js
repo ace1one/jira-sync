@@ -6,7 +6,9 @@
  * The heavy libraries (xlsx, jspdf) are loaded on demand via dynamic import,
  * so they never weigh down the initial page load.
  *
- * columns: { label: string, get?: (row) => any, key?: string }[]
+ * columns: { label: string, get?: (row) => any, key?: string, href?: (row) => string }[]
+ *          columns with an `href` getter render their cells as CLICKABLE LINKS:
+ *          a real Excel hyperlink in .xlsx, a clickable link in the PDF.
  * meta:    { report?: string, scope?: string, range?: string, members?: string }
  */
 
@@ -59,6 +61,19 @@ export async function downloadExcel(rows, columns, meta, fileBase) {
     wch: c.label === 'Title' ? 52 : c.label === 'Link' ? 46 : Math.max(12, c.label.length + 4),
   }));
 
+  // Columns with an href getter get a REAL Excel hyperlink on every data
+  // cell (e.g. the ticket key opens the issue in Jira when clicked).
+  const dataStart = metaPairs(meta).length + 2; // meta rows + blank + header
+  columns.forEach((col, c) => {
+    if (!col.href) return;
+    rows.forEach((row, r) => {
+      const url = col.href(row);
+      if (!url) return;
+      const addr = XLSX.utils.encode_cell({ r: dataStart + r, c });
+      if (ws[addr]) ws[addr].l = { Target: url, Tooltip: 'Open in Jira' };
+    });
+  });
+
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Report');
   // Serialize to bytes ourselves and download via Blob — XLSX.writeFile's
@@ -74,10 +89,13 @@ export async function downloadExcel(rows, columns, meta, fileBase) {
 
 /** Styled PDF: report title + metadata lines, then an autoTable report grid. */
 export async function downloadPdf(rows, columns, meta, fileBase) {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+  const [{ jsPDF }, autotableMod] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
   ]);
+  // Vite's CJS interop exposes the plugin as `default`; Node's interop wraps
+  // it one level deeper (`default.default`). Support both shapes.
+  const autoTable = autotableMod.default?.default ?? autotableMod.default;
   const { header, body } = toAoa(rows, columns);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   const margin = 40;
@@ -104,6 +122,29 @@ export async function downloadPdf(rows, columns, meta, fileBase) {
     styles: { font: 'helvetica', fontSize: 9, cellPadding: 5, overflow: 'linebreak' },
     headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [241, 245, 249] },
+    // Columns with an href getter render their body cells as CLICKABLE LINKS:
+    // cover the plain text autoTable drew, then draw it again (blue,
+    // underlined) via textWithLink so the ticket opens in Jira on click.
+    didDrawCell: (data) => {
+      if (data.section !== 'body') return;
+      const col = columns[data.column.index];
+      const url = col?.href?.(rows[data.row.index]);
+      if (!url) return;
+      const cell = data.cell;
+      const pos = cell.getTextPos();
+      // Cover the default-drawn text with the row's background color.
+      doc.setFillColor(...(data.row.index % 2 === 1 ? [241, 245, 249] : [255, 255, 255]));
+      doc.rect(cell.x, cell.y, cell.width, cell.height, 'F');
+      // Draw the clickable link text in link blue with an underline.
+      const text = String(body[data.row.index][data.column.index] ?? '');
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(29, 78, 216);
+      doc.textWithLink(text, pos.x, pos.y, { url });
+      const w = doc.getTextWidth(text);
+      doc.setDrawColor(29, 78, 216);
+      doc.line(pos.x, pos.y + 1.5, pos.x + w, pos.y + 1.5);
+      doc.setTextColor(30, 41, 59);
+    },
   });
 
   doc.save(`${fileBase}.pdf`);

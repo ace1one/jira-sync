@@ -62,13 +62,14 @@ export default function UserReportModal({ user, onClose }) {
   const handleExport = (format) => {
     if (!visibleIssues || !user) return;
     const cols = [
-      { label: 'Key', get: (i) => i.key },
+      // The ticket key is the clickable link — it opens the issue in Jira
+      // from both the Excel and the PDF export.
+      { label: 'Ticket', get: (i) => i.key, href: (i) => i.url },
       { label: 'Title', get: (i) => i.title },
       { label: 'Type', get: (i) => i.issueTypeName || i.type },
       { label: 'Status', get: (i) => i.statusName || i.status },
       { label: 'Priority', get: (i) => i.priorityName || i.priority },
       { label: 'Updated', get: (i) => i.updated || '' },
-      { label: 'Link', get: (i) => i.url },
     ];
     exportReport(
       visibleIssues,

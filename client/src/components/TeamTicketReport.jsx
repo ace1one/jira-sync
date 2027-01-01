@@ -83,14 +83,15 @@ export default function TeamTicketReport({ range }) {
     if (ticketRows.length === 0) return;
     const cols = [
       { label: 'Teammate', get: (r) => r.member.name },
-      { label: 'Key', get: (r) => r.issue.key },
+      // The ticket key is the clickable link — it opens the issue in Jira
+      // from both the Excel and the PDF export.
+      { label: 'Ticket', get: (r) => r.issue.key, href: (r) => r.issue.url },
       { label: 'Title', get: (r) => r.issue.title },
       { label: 'Type', get: (r) => r.issue.issueTypeName || r.issue.type },
       { label: 'Status', get: (r) => r.issue.statusName || r.issue.status },
       { label: 'Priority', get: (r) => r.issue.priorityName || r.issue.priority },
       { label: 'Project', get: (r) => r.issue.projectName || r.issue.projectKey || '' },
       { label: 'Updated', get: (r) => r.issue.updated || '' },
-      { label: 'Link', get: (r) => r.issue.url },
     ];
     exportReport(
       ticketRows,
